@@ -2,6 +2,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js'
 import { ApiError } from '../../utils/ApiError.js'
 import { invoiceCode } from '../../utils/codes.js'
 import Invoice from '../../models/Invoice.js'
+import { onInvoice, onRecordDeleted } from '../../services/followups.js'
 
 const itemsTotal = (items = []) => items.reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
 
@@ -35,6 +36,8 @@ export const getOne = asyncHandler(async (req, res) => {
 /** POST /api/invoices */
 export const create = asyncHandler(async (req, res) => {
   const inv = await createInvoiceDoc(req.agencyId, req.body)
+  // milestone: an unpaid invoice with a due date schedules its own chase
+  await onInvoice(req.agency, inv)
   res.status(201).json(inv)
 })
 
@@ -44,6 +47,7 @@ export const update = asyncHandler(async (req, res) => {
   delete patch.agency; delete patch.code; delete patch.id
   const inv = await Invoice.findOneAndUpdate({ _id: req.params.id, agency: req.agencyId }, patch, { new: true })
   if (!inv) throw ApiError.notFound('Invoice not found')
+  await onInvoice(req.agency, inv)
   res.json(inv)
 })
 
@@ -51,6 +55,7 @@ export const update = asyncHandler(async (req, res) => {
 export const remove = asyncHandler(async (req, res) => {
   const inv = await Invoice.findOneAndDelete({ _id: req.params.id, agency: req.agencyId })
   if (!inv) throw ApiError.notFound('Invoice not found')
+  await onRecordDeleted(req.agencyId, 'invoice', inv._id)
   res.json({ ok: true, id: req.params.id })
 })
 
@@ -63,5 +68,7 @@ export const addPayment = asyncHandler(async (req, res) => {
   const paid = inv.payments.reduce((s, p) => s + Number(p.amount || 0), 0)
   inv.status = paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Partial' : inv.status
   await inv.save()
+  // milestone: paid in full ⇒ the due/overdue chases retire themselves
+  await onInvoice(req.agency, inv)
   res.json(inv)
 })

@@ -8,6 +8,7 @@ import Client from '../../models/Client.js'
 import InclusionPreset from '../../models/InclusionPreset.js'
 import { computePricing } from '../../services/pricing.js'
 import { uploadDeep } from '../../services/storage.js'
+import { onQuoteSent, onQuoteClosed, onRecordDeleted } from '../../services/followups.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const normalizeRefs = (body = {}) => {
@@ -88,6 +89,7 @@ export const remove = asyncHandler(async (req, res) => {
   const pkg = await Package.findOneAndDelete({ _id: req.params.id, agency: req.agencyId })
   if (!pkg) throw ApiError.notFound('Package not found')
   await Quotation.deleteMany({ agency: req.agencyId, package: pkg._id })
+  await onRecordDeleted(req.agencyId, 'package', pkg._id)
   res.json({ ok: true, id: req.params.id })
 })
 
@@ -101,6 +103,9 @@ export const setStatus = asyncHandler(async (req, res) => {
   await pkg.save()
   const qStatus = status === 'Confirmed' ? 'Confirmed' : status === 'Cancelled' ? 'Cancelled' : 'Sent'
   await Quotation.updateOne({ agency: req.agencyId, package: pkg._id }, { $set: { status: qStatus } })
+  // milestone: a quote that just went out gets chased; one that's settled stops being chased
+  if (['Quoted', 'Sent'].includes(status)) await onQuoteSent(req.agency, pkg)
+  else await onQuoteClosed(req.agency, pkg)
   res.json(pkg)
 })
 

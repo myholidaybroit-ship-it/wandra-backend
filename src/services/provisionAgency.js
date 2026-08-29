@@ -4,6 +4,7 @@ import AssignmentConfig from '../models/AssignmentConfig.js'
 import Landing from '../models/Landing.js'
 import InclusionPreset from '../models/InclusionPreset.js'
 import { ROLES_DEFAULT, ASSIGNMENT_DEFAULT, landingDefault } from '../config/crmDefaults.js'
+import { defaultFollowupRules } from './followups.js'
 
 /**
  * Provision baseline CRM data for a freshly-created tenant:
@@ -52,6 +53,12 @@ export async function provisionAgency(agency, ownerPassword, ownerInfo = {}) {
     { $setOnInsert: { agency: agencyId, ...landingDefault(agency.name, agency.logo) } },
     { upsert: true },
   )
+
+  // follow-up automation — ship the recommended rule set switched on
+  if (!agency.followupRules || !Object.keys(agency.followupRules).length) {
+    agency.followupRules = defaultFollowupRules()
+    await agency.save()
+  }
 
   // inclusion presets (starts empty)
   await InclusionPreset.updateOne(

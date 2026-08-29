@@ -3,11 +3,17 @@ import { baseModel } from './_plugins.js'
 
 const { Schema } = mongoose
 
+/** The vehicle categories offered in the builder's "Cab type" picker. Agencies
+ *  may still type their own — this is the suggested list, not a hard enum. */
+export const CAB_TYPES = ['Sedan', 'SUV', 'Innova / Crysta', 'Tempo Traveller', 'Mini Bus', 'Bus', 'Luxury', 'Universal']
+
 const cabSchema = new Schema({
   name: { type: String, required: true },
   type: String,                                         // Sedan / SUV / Tempo Traveller …
   acType: { type: String, default: 'AC' },
   capacity: Number,
+  destination: String,
+  city: String,
   ratePerKm: Number,
   ratePerDay: Number,
   image: String,

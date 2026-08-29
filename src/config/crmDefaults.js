@@ -5,10 +5,10 @@
  */
 
 export const ROLES_DEFAULT = [
-  { name: 'Admin', system: true, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: true, vouchers: true, master: true, reports: true, landing: true, settings: true, viewPricing: true } },
-  { name: 'Sales', system: false, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: false, vouchers: true, master: false, reports: true, landing: true, settings: false, viewPricing: true } },
-  { name: 'Operations', system: false, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: false, vouchers: true, master: true, reports: false, landing: false, settings: false, viewPricing: false } },
-  { name: 'Accounts', system: false, perms: { dashboard: true, clients: false, builder: false, bookings: true, invoices: true, vouchers: false, master: false, reports: true, landing: false, settings: false, viewPricing: true } },
+  { name: 'Admin', system: true, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: true, vouchers: true, master: true, tasks: true, tasksTeam: true, reports: true, landing: true, settings: true, viewPricing: true } },
+  { name: 'Sales', system: false, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: false, vouchers: true, master: false, tasks: true, tasksTeam: false, reports: true, landing: true, settings: false, viewPricing: true } },
+  { name: 'Operations', system: false, perms: { dashboard: true, clients: true, builder: true, bookings: true, invoices: false, vouchers: true, master: true, tasks: true, tasksTeam: true, reports: false, landing: false, settings: false, viewPricing: false } },
+  { name: 'Accounts', system: false, perms: { dashboard: true, clients: false, builder: false, bookings: true, invoices: true, vouchers: false, master: false, tasks: true, tasksTeam: false, reports: true, landing: false, settings: false, viewPricing: true } },
 ]
 
 export const ASSIGNMENT_DEFAULT = {

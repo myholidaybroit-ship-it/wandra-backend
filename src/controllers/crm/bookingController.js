@@ -8,6 +8,8 @@ import Client from '../../models/Client.js'
 import Invoice from '../../models/Invoice.js'
 import { createInvoiceDoc } from './invoiceController.js'
 import { computePricing } from '../../services/pricing.js'
+import { onBooking, onQuoteClosed, onRecordDeleted } from '../../services/followups.js'
+import { buildSchedule, allocate } from '../../services/paymentSchedule.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -47,10 +49,16 @@ export const fromPackage = asyncHandler(async (req, res) => {
   })
 
   const code = await bookingCode(req.agencyId)
+  // a confirmed trip always starts with a payment plan — advance now, balance
+  // before departure — which the agent can re-shape from the booking page
+  const schedule = allocate(
+    buildSchedule(pr.grandTotal, { travelDate: pkg.startDate, bookingDate: today() }),
+    pkg.paid || 0,
+  )
   const booking = await Booking.create({
     agency: req.agencyId, code, package: pkg._id, invoice: inv._id,
     clientName: pkg.clientName, travelDate: pkg.startDate, status: 'Active',
-    value: pr.grandTotal, paid: pkg.paid || 0, payments: [],
+    value: pr.grandTotal, paid: pkg.paid || 0, payments: [], schedule,
   })
   inv.booking = booking._id
   await inv.save()
@@ -64,6 +72,10 @@ export const fromPackage = asyncHandler(async (req, res) => {
     { agency: req.agencyId, $or: [{ _id: pkg.client }, { name: pkg.clientName }] },
     { $set: { tripStatus: 'Converted' } },
   )
+  // milestone: booking confirmed — stop chasing the quote, start the trip runway
+  // (documents → balance → pre-departure → testimonial)
+  await onQuoteClosed(req.agency, pkg)
+  await onBooking(req.agency, booking, pkg)
   res.status(201).json(booking)
 })
 
@@ -73,6 +85,7 @@ export const cancel = asyncHandler(async (req, res) => {
   if (!booking) throw ApiError.notFound('Booking not found')
   booking.status = 'Cancelled'
   await booking.save()
+  await onBooking(req.agency, booking, null)
   if (booking.invoice) await Invoice.updateOne({ _id: booking.invoice, agency: req.agencyId }, { $set: { status: 'Cancelled' } })
   if (booking.package) {
     const pkg = await Package.findOne({ _id: booking.package, agency: req.agencyId })
@@ -102,6 +115,7 @@ export const remove = asyncHandler(async (req, res) => {
     }
   }
   await Booking.deleteOne({ _id: booking._id, agency: req.agencyId })
+  await onRecordDeleted(req.agencyId, 'booking', booking._id)
   res.json({ ok: true, id: req.params.id })
 })
 
@@ -111,7 +125,12 @@ export const addPayment = asyncHandler(async (req, res) => {
   if (!booking) throw ApiError.notFound('Booking not found')
   booking.payments.push(req.body)
   booking.paid = (booking.paid || 0) + Number(req.body.amount || 0)
+  // instalments settle in order against the money actually collected
+  booking.schedule = allocate(booking.schedule, booking.paid)
   await booking.save()
+  // milestone: a payment may have cleared the balance — retire the chase
+  const pkg = booking.package ? await Package.findOne({ _id: booking.package, agency: req.agencyId }) : null
+  await onBooking(req.agency, booking, pkg)
   res.json(booking)
 })
 
@@ -121,5 +140,47 @@ export const setStatus = asyncHandler(async (req, res) => {
     { _id: req.params.id, agency: req.agencyId }, { status: req.body.status }, { new: true },
   )
   if (!booking) throw ApiError.notFound('Booking not found')
+  await onBooking(req.agency, booking, null)
+  res.json(booking)
+})
+
+/**
+ * PATCH /api/bookings/:id/schedule  { schedule: [{ label, percent, amount, dueDate, note }] }
+ * Replace the payment plan. Amounts are re-settled against what's collected,
+ * so the plan can never claim more paid than the ledger shows.
+ */
+export const setSchedule = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, agency: req.agencyId })
+  if (!booking) throw ApiError.notFound('Booking not found')
+  const rows = (req.body.schedule || []).map((r) => ({
+    label: String(r.label || 'Instalment'),
+    percent: Number(r.percent) || 0,
+    amount: Math.round(Number(r.amount) || 0),
+    dueDate: String(r.dueDate || '').slice(0, 10),
+    note: r.note || '',
+  }))
+  booking.schedule = allocate(rows, booking.paid || 0)
+  await booking.save()
+  const pkg = booking.package ? await Package.findOne({ _id: booking.package, agency: req.agencyId }) : null
+  await onBooking(req.agency, booking, pkg)
+  res.json(booking)
+})
+
+/**
+ * POST /api/bookings/:id/schedule/generate  { template? }
+ * Rebuild the default plan (advance + balance) from the booking's own value.
+ */
+export const generateSchedule = asyncHandler(async (req, res) => {
+  const booking = await Booking.findOne({ _id: req.params.id, agency: req.agencyId })
+  if (!booking) throw ApiError.notFound('Booking not found')
+  const rows = buildSchedule(booking.value, {
+    travelDate: booking.travelDate,
+    bookingDate: today(),
+    ...(req.body.template ? { template: req.body.template } : {}),
+  })
+  booking.schedule = allocate(rows, booking.paid || 0)
+  await booking.save()
+  const pkg = booking.package ? await Package.findOne({ _id: booking.package, agency: req.agencyId }) : null
+  await onBooking(req.agency, booking, pkg)
   res.json(booking)
 })

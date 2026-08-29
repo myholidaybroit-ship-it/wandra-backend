@@ -5,6 +5,8 @@ import { trialState } from '../services/trial.js'
 import AdminUser from '../models/AdminUser.js'
 import User from '../models/User.js'
 import Agency from '../models/Agency.js'
+import Role from '../models/Role.js'
+import { hasPerm } from '../services/permissions.js'
 
 /** Super-admin realm — protects /api/admin/* (except auth). */
 export const adminAuth = asyncHandler(async (req, res, next) => {
@@ -36,18 +38,26 @@ export const agencyAuth = asyncHandler(async (req, res, next) => {
   req.user = user
   req.agency = agency
   req.agencyId = agency._id
+  // the caller's role travels with the request — every downstream permission
+  // check reads this one document instead of re-querying per route.
+  req.role = await Role.findOne({ agency: agency._id, name: user.role })
   next()
 })
 
 /**
- * Require a role permission (from the user's Role.perms map). Admin/system roles
- * always pass. Used to protect sensitive CRM actions (e.g. invoices, settings).
+ * Route gatekeeper — require a role permission (a `ROLE_MODULES` key such as
+ * 'invoices' or 'tasks'). Admin/system roles always pass; everything else
+ * follows `rolePermOn`, the same rule the CRM matrix and the admin editor draw.
+ *
+ * Pair it with `requireFeature` on the same route: the feature check answers
+ * "is the agency's PLAN entitled to this?" and this one answers "is this
+ * TEAMMATE allowed to?". Both have to say yes.
  */
 export function requirePerm(permKey) {
   return asyncHandler(async (req, res, next) => {
-    const role = await import('../models/Role.js').then((m) => m.default.findOne({ agency: req.agencyId, name: req.user.role }))
-    if (role?.system) return next()
-    if (role && role.perms?.get?.(permKey) === false) throw ApiError.forbidden(`Missing permission: ${permKey}`)
-    next()
+    if (hasPerm(req.role, permKey)) return next()
+    throw ApiError.forbidden(
+      `Your role (${req.user?.role || 'unknown'}) doesn't have access to this. Ask an agency admin to request the change.`,
+    )
   })
 }

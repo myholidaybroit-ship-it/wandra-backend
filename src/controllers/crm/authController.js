@@ -5,6 +5,7 @@ import { trialState } from '../../services/trial.js'
 import User from '../../models/User.js'
 import Agency from '../../models/Agency.js'
 import Role from '../../models/Role.js'
+import { permMap } from '../../services/permissions.js'
 
 export const TRIAL_ENDED_MSG = 'Your free trial has ended. Please upgrade to the Pro plan or contact Wandra to extend your trial.'
 
@@ -18,14 +19,16 @@ const sessionCookieOptions = {
 /** Shape the /me payload the CRM store bootstraps from. */
 async function sessionPayload(user, agency) {
   const role = await Role.findOne({ agency: agency._id, name: user.role })
-  const perms = role ? Object.fromEntries(role.perms) : {}
-  const canSeePricing = role?.system || perms.viewPricing !== false
+  // the resolved allow/deny map for every ROLE_MODULES key — the CRM gates its
+  // nav and routes off exactly this, so the UI can't offer what the API refuses
+  const perms = permMap(role)
   return {
     user: user.toJSON(),
     agency: agency.toJSON(),
     role: role ? role.toJSON() : null,
+    perms,
     isAdmin: !!role?.system,
-    canSeePricing,
+    canSeePricing: perms.viewPricing,
   }
 }
 

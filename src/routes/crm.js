@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { agencyAuth } from '../middleware/auth.js'
+import { agencyAuth, requirePerm } from '../middleware/auth.js'
 import { requireFeature, enforceLimit } from '../middleware/planGate.js'
 import Client from '../models/Client.js'
 import Package from '../models/Package.js'
@@ -23,6 +23,7 @@ import * as landing from '../controllers/crm/landingController.js'
 import * as dashboard from '../controllers/crm/dashboardController.js'
 import * as config from '../controllers/crm/configController.js'
 import * as support from '../controllers/crm/supportController.js'
+import * as tasks from '../controllers/crm/taskController.js'
 import { uploadAgency } from '../controllers/uploadController.js'
 
 const router = Router()
@@ -42,35 +43,47 @@ router.post('/support/inquiries', support.createInquiry)
 
 // agency profile + entitlements
 router.get('/agency', agency.getProfile)
-router.patch('/agency', agency.updateProfile)
+router.patch('/agency', requirePerm('settings'), agency.updateProfile)
 router.get('/agency/features', agency.features)
 router.post('/agency/renewal/respond', agency.respondRenewal)
 
 // dashboard + platform config
-router.get('/dashboard', dashboard.stats)
+router.get('/dashboard', requirePerm('dashboard'), dashboard.stats)
 router.get('/config', config.config)
 
 // file uploads → S3 (returns a public URL)
 router.post('/upload', uploadAgency)
 
-// ── feature gating (admin-controlled per agency/plan) ──
-// A disabled feature returns 402 on that module's routes. Reads that other
-// features depend on degrade gracefully (the frontend catches + shows empty).
-router.use('/clients', requireFeature('crm.view'))
-router.use('/packages', requireFeature('builder.access'))
-router.use('/bookings', requireFeature('bookings.view'))
-router.use('/invoices', requireFeature('invoices.view'))
-router.use('/quotations', requireFeature('quotations.view'))
-router.use('/vouchers', requireFeature('vouchers.view'))
-router.use('/destinations', requireFeature('master.destinations'))
-router.use('/hotels', requireFeature('master.hotels'))
-router.use('/cabs', requireFeature('master.cabs'))
-router.use('/services', requireFeature('master.service_locations'))
-router.use('/activities', requireFeature('master.activities'))
-router.use('/inclusions', requireFeature('master.inclusions'))
-router.use('/landing', requireFeature('landing.builder'))
-router.use('/stories', requireFeature('reviews.view'))
-router.use('/assignment', requireFeature('team.lead_assignment'))
+// ── the gatekeeper: two independent gates on every module ──
+//  1. requireFeature  → is the AGENCY's plan entitled to this? (admin-controlled,
+//     per-agency/per-plan feature map)  → 402 Payment Required
+//  2. requirePerm     → is this TEAMMATE's role allowed to?    → 403 Forbidden
+// Both must pass. The CRM mirrors the same two checks on nav + routes, so the
+// UI never offers something the API would refuse.
+const gate = (base, feature, perm) => {
+  if (feature) router.use(base, requireFeature(feature))
+  if (perm) router.use(base, requirePerm(perm))
+}
+
+gate('/clients', 'crm.view', 'clients')
+gate('/packages', 'builder.access', 'builder')
+gate('/templates', null, 'builder')
+gate('/itinerary-templates', null, 'builder')
+gate('/bookings', 'bookings.view', 'bookings')
+gate('/invoices', 'invoices.view', 'invoices')
+gate('/quotations', 'quotations.view', 'builder')
+gate('/vouchers', 'vouchers.view', 'vouchers')
+gate('/destinations', 'master.destinations', 'master')
+gate('/hotels', 'master.hotels', 'master')
+gate('/cabs', 'master.cabs', 'master')
+gate('/services', 'master.service_locations', 'master')
+gate('/activities', 'master.activities', 'master')
+gate('/cities', 'master.cities', 'master')
+gate('/inclusions', 'master.inclusions', 'master')
+gate('/landing', 'landing.builder', 'landing')
+gate('/stories', 'reviews.view', null)   // reviews aren't a role module — plan gate only
+gate('/assignment', 'team.lead_assignment', 'settings')
+gate('/tasks', 'tasks.view', 'tasks')
 
 // team & roles — both are read-only here: every user is a paid seat (₹999/user/month),
 // so the Wandra team adds/edits/removes users and roles from the admin panel on request
@@ -106,6 +119,7 @@ mountCrud('/hotels', master.hotels)
 mountCrud('/cabs', master.cabs)
 mountCrud('/services', master.services)
 mountCrud('/activities', master.activities)
+mountCrud('/cities', master.cities)
 mountCrud('/templates', templates)
 mountCrud('/itinerary-templates', config.itineraryTemplates)
 
@@ -142,6 +156,8 @@ router.get('/bookings/:id', bookings.getOne)
 router.post('/bookings/:id/cancel', bookings.cancel)
 router.delete('/bookings/:id', bookings.remove)
 router.post('/bookings/:id/payments', bookings.addPayment)
+router.patch('/bookings/:id/schedule', bookings.setSchedule)
+router.post('/bookings/:id/schedule/generate', bookings.generateSchedule)
 router.patch('/bookings/:id/status', bookings.setStatus)
 
 // invoices
@@ -168,6 +184,19 @@ router.get('/stories', stories.list)
 router.post('/stories', stories.create)
 router.patch('/stories/:id/approve', stories.approve)
 router.delete('/stories/:id', stories.remove)
+
+// ── follow-ups (the work queue) ──
+// /rules is declared before /:id so 'rules' is never read as a task id.
+router.get('/tasks', tasks.list)
+router.get('/tasks/summary', tasks.summary)
+router.get('/tasks/rules', tasks.getRules)
+router.patch('/tasks/rules', tasks.updateRules)
+router.post('/tasks', tasks.create)
+router.patch('/tasks/:id', tasks.update)
+router.post('/tasks/:id/complete', tasks.complete)
+router.post('/tasks/:id/reopen', tasks.reopen)
+router.post('/tasks/:id/snooze', tasks.snooze)
+router.delete('/tasks/:id', tasks.remove)
 
 // landing builder
 router.get('/landing', landing.get)

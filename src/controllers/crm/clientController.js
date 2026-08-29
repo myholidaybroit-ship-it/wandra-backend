@@ -6,6 +6,7 @@ import User from '../../models/User.js'
 import AssignmentConfig from '../../models/AssignmentConfig.js'
 import { runAssignment } from '../../services/assignment.js'
 import { uploadIfDataUrl } from '../../services/storage.js'
+import { onClient, onRecordDeleted } from '../../services/followups.js'
 
 const AUTO = '__auto__'
 
@@ -57,6 +58,8 @@ export const create = asyncHandler(async (req, res) => {
     tripStatus: data.tripStatus || 'New Query',
     query,
   })
+  // milestone: a new enquiry schedules its first call for whoever owns it
+  await onClient(req.agency, client)
   res.status(201).json(client)
 })
 
@@ -68,6 +71,8 @@ export const update = asyncHandler(async (req, res) => {
     { _id: req.params.id, agency: req.agencyId }, patch, { new: true, runValidators: true },
   )
   if (!client) throw ApiError.notFound('Client not found')
+  // milestone: converting/closing a lead retires its chase tasks
+  await onClient(req.agency, client)
   res.json(client)
 })
 
@@ -75,6 +80,7 @@ export const update = asyncHandler(async (req, res) => {
 export const remove = asyncHandler(async (req, res) => {
   const client = await Client.findOneAndDelete({ _id: req.params.id, agency: req.agencyId })
   if (!client) throw ApiError.notFound('Client not found')
+  await onRecordDeleted(req.agencyId, 'client', client._id)
   res.json({ ok: true, id: req.params.id })
 })
 

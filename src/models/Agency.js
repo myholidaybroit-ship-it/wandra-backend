@@ -57,6 +57,12 @@ const agencySchema = new Schema({
     default: () => ['Website', 'Landing Page', 'Ad Form', 'Referral', 'WhatsApp', 'Walk-in', 'B2B Agent', 'Instagram'],
   },
 
+  // ── follow-up automation (per-tenant rule config) ──
+  // { 'quote.followup': { enabled: true, offset: 2 }, … } — merged over the
+  // shipped defaults in services/followups.js. Stored Mixed because the rule
+  // keys contain dots, which Mongoose Maps disallow.
+  followupRules: { type: Schema.Types.Mixed, default: {} },
+
   // ── reusable document blocks (T&C, booking/cancellation policy, payment
   //    details…) — editable titles, `show` ticks what prints on quote PDFs ──
   docBlocks: { type: [Schema.Types.Mixed], default: [] },   // [{ id, title, content, show }]

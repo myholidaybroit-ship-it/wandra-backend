@@ -113,16 +113,18 @@ try {
   ok(cfg.json.plans.find((p) => p.id === 'pro')?.perks?.length && cfg.json.previewThemes.length && cfg.json.categoryGroups.length, 'config: plans+themes+categoryGroups')
   ok((await req('GET', '/api/dashboard', { token: cTok })).json.kpis.clients === 0, 'dashboard KPIs computed (empty)')
 
-  section('CRM · team & roles')
-  const staff = await req('POST', '/api/users', { token: cTok, body: { name: 'Aamir', email: 'aamir@acme.io', role: 'Sales', password: 'p1' } })
-  ok(staff.status === 201, 'create staff user')
-  ok((await req('GET', '/api/users', { token: cTok })).json.total === 2, 'users list (owner + staff)')
+  section('CRM · team & roles (provisioned from the admin panel)')
+  // seats and roles are paid, admin-provisioned resources — the CRM only reads them
+  const staff = await req('POST', `/api/admin/agencies/${agId}/users`, { token: aTok, body: { name: 'Aamir', email: 'aamir@acme.io', role: 'Sales', password: 'p1' } })
+  ok(staff.status === 201, 'admin creates a staff seat')
+  ok((await req('GET', '/api/users', { token: cTok })).json.total === 2, 'CRM users list (owner + staff)')
+  ok((await req('POST', '/api/users', { token: cTok, body: { name: 'Nope', email: 'n@x.io' } })).status === 404, 'CRM cannot create seats itself')
   const roles = await req('GET', '/api/roles', { token: cTok })
   ok(roles.json.total === 4, 'default roles seeded (4)')
   const salesRole = roles.json.items.find((x) => x.name === 'Sales')
-  ok((await req('PATCH', `/api/roles/${salesRole.id}/perm`, { token: cTok, body: { key: 'invoices', value: true } })).json.perms.invoices === true, 'role permission toggle')
+  ok((await req('PATCH', `/api/admin/agencies/${agId}/roles/${salesRole.id}`, { token: aTok, body: { key: 'invoices', value: true } })).json.perms.invoices === true, 'admin toggles a role permission')
   const adminRole = roles.json.items.find((x) => x.system)
-  ok((await req('DELETE', `/api/roles/${adminRole.id}`, { token: cTok })).status === 400, 'system role protected from delete')
+  ok((await req('DELETE', `/api/admin/agencies/${agId}/roles/${adminRole.id}`, { token: aTok })).status === 400, 'system role protected from delete')
 
   section('CRM · lead assignment (round-robin rule)')
   await req('POST', '/api/assignment/rules', { token: cTok, body: { name: 'Goa team', field: 'destination', values: ['Goa'], members: ['Aamir'] } })
@@ -133,8 +135,8 @@ try {
   ok((await req('PATCH', `/api/assignment/rules/${rid}`, { token: cTok, body: { name: 'Goa specialists' } })).json.rules[0].name === 'Goa specialists', 'assignment rule update')
   ok((await req('DELETE', `/api/assignment/rules/${rid}`, { token: cTok })).json.rules.length === 0, 'assignment rule remove')
 
-  section('CRM · user rename cascades to lead assignee')
-  await req('PATCH', `/api/users/${staff.json.id}`, { token: cTok, body: { name: 'Aamir Khan' } })
+  section('ADMIN · user rename cascades to lead assignee')
+  await req('PATCH', `/api/admin/agencies/${agId}/users/${staff.json.id}`, { token: aTok, body: { name: 'Aamir Khan' } })
   const afterRename = await req('GET', `/api/clients/${ruleLead.json.id}`, { token: cTok })
   ok(afterRename.json.query.assignee === 'Aamir Khan', 'rename cascaded to lead assignee')
 

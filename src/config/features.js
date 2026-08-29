@@ -46,6 +46,23 @@ export const FEATURE_GROUPS = [
     ],
   },
   {
+    key: 'tasks',
+    label: 'Follow-ups & Tasks',
+    icon: 'clock',
+    features: [
+      { key: 'tasks.view', label: 'Access follow-ups', desc: 'Open the Follow-ups work queue', free: true, pro: true },
+      { key: 'tasks.create', label: 'Create follow-up', desc: 'Add a task with a due date & type', free: true, pro: true },
+      { key: 'tasks.linked', label: 'Linked follow-ups', desc: 'Follow-ups attached to a lead, quote, booking or invoice', free: true, pro: true },
+      { key: 'tasks.snooze', label: 'Snooze & reschedule', desc: 'Push a follow-up to later without losing it', free: true, pro: true },
+      { key: 'tasks.assign', label: 'Assign to teammates', desc: 'Hand a follow-up to another team member', free: false, pro: true },
+      { key: 'tasks.team_board', label: 'Team follow-up board', desc: "See and filter the whole team's queue", free: false, pro: true },
+      { key: 'tasks.automation', label: 'Automated follow-up rules', desc: 'Auto-create follow-ups at each stage of the trip flow', free: false, pro: true },
+      { key: 'tasks.bell', label: 'Due-today reminder bell', desc: 'Topbar bell with overdue & due-today counts', free: false, pro: true },
+      { key: 'tasks.dashboard', label: '“Your day” dashboard card', desc: 'Today\u2019s follow-ups on the dashboard', free: false, pro: true },
+      { key: 'tasks.stale_leads', label: 'Cold-lead rescue', desc: 'Auto-flag leads with no activity for N days', free: false, pro: true },
+    ],
+  },
+  {
     key: 'builder',
     label: 'Quote & Package Builder',
     icon: 'packages',
@@ -98,6 +115,7 @@ export const FEATURE_GROUPS = [
       { key: 'bookings.cancel', label: 'Cancel booking', desc: 'Cancel & roll back a booking', free: false, pro: true },
       { key: 'bookings.runsheet', label: 'Operational run-sheet', desc: 'Day-by-day booking schedule', free: false, pro: true },
       { key: 'bookings.payments', label: 'Record payments', desc: 'Add payments against bookings', free: true, pro: true },
+      { key: 'bookings.payment_schedule', label: 'Payment schedule', desc: 'Instalment plan (advance / balance) on a confirmed trip', free: false, pro: true },
       { key: 'bookings.countdown', label: 'Trip countdown', desc: 'Days-to-departure indicators', free: false, pro: true },
       { key: 'bookings.assign_ops', label: 'Assign to operations', desc: 'Hand off bookings to ops team', free: false, pro: true },
     ],
@@ -151,7 +169,9 @@ export const FEATURE_GROUPS = [
     icon: 'database',
     features: [
       { key: 'master.destinations', label: 'Destinations', desc: 'Manage destinations master', free: true, pro: true },
+      { key: 'master.cities', label: 'Cities', desc: 'City master under each destination — scopes hotels, transport & activities', free: true, pro: true },
       { key: 'master.hotels', label: 'Hotels', desc: 'Manage hotels & bed pricing', free: true, pro: true },
+      { key: 'master.seasonal_rates', label: 'Season-wise rates', desc: 'Date-range pricing on hotels, activities & transport', free: false, pro: true },
       { key: 'master.cabs', label: 'Cab Types', desc: 'Manage cab types & rates', free: true, pro: true },
       { key: 'master.service_locations', label: 'Transport', desc: 'Transport routes master', free: false, pro: true },
       { key: 'master.activities', label: 'Activities', desc: 'Activities & tickets master', free: false, pro: true },
@@ -258,6 +278,7 @@ export const LIMIT_DEFS = [
   { key: 'packages', label: 'Packages / quotes', unit: 'per month', free: 25, pro: -1 },
   { key: 'team', label: 'Team members', unit: 'seats', free: 1, pro: 15 },
   { key: 'storage', label: 'Cloud storage', unit: 'MB', free: 200, pro: 10240 },
+  { key: 'auto_rules', label: 'Automated follow-up rules', unit: 'active rules', free: 2, pro: -1 },
   // Destinations, hotels & cab types are UNLIMITED on every plan — no caps, not listed here.
 ]
 
@@ -285,4 +306,43 @@ export function defaultLimitsForPlan(planId) {
 
 export function countEnabled(featureMap) {
   return ALL_FEATURES.reduce((n, f) => n + (featureMap?.[f.key] ? 1 : 0), 0)
+}
+
+/* ── CRM feature-role modules ─────────────────────────────────────
+   The module-level permissions a tenant role can hold. Mirrors the
+   read-only Roles & Permissions matrix inside the CRM — roles are
+   provisioned from here (agencies request changes, we configure). */
+export const ROLE_MODULES = [
+  { key: 'dashboard', label: 'Dashboard', desc: 'KPIs, charts & pipeline overview' },
+  { key: 'clients', label: 'Trips & Clients', desc: 'Leads, client hub, documents' },
+  { key: 'builder', label: 'Quote Builder', desc: 'Create & edit packages, pricing, markup' },
+  { key: 'bookings', label: 'Bookings & Payments', desc: 'Confirm trips, record collections' },
+  { key: 'invoices', label: 'Invoices', desc: 'Issue invoices, record payments' },
+  { key: 'vouchers', label: 'Vouchers', desc: 'Hotel / transport / activity passes' },
+  { key: 'master', label: 'Master Data', desc: 'Destinations, hotels, cabs, activities, presets' },
+  { key: 'tasks', label: 'Follow-ups', desc: 'The follow-up work queue & reminders', defaultOn: true },
+  { key: 'reports', label: 'Reports', desc: 'Lead & revenue analytics, exports' },
+  { key: 'landing', label: 'Landing Page', desc: 'Lead-capture site builder' },
+  { key: 'settings', label: 'Settings & Billing', desc: 'Agency profile, plan, users' },
+  { key: 'tasksTeam', label: "Team's follow-ups", desc: "See & assign the whole team's follow-up queue, not just their own", scope: true, defaultOn: false },
+  { key: 'viewPricing', label: 'Pricing & Profit', desc: 'Cost, selling price, markup & profit everywhere (on by default)', pricing: true, defaultOn: true },
+]
+
+export const ROLE_MODULE_BY_KEY = Object.fromEntries(ROLE_MODULES.map((m) => [m.key, m]))
+
+/**
+ * Is a permission ON for a role? One rule used by the backend gatekeeper, the
+ * CRM matrix and the admin editor, so all three always agree.
+ *  - a `system` role (Admin) always passes;
+ *  - an explicit true/false on the role always wins;
+ *  - otherwise the module's own default applies (`defaultOn`, else off).
+ * That last line is what lets a NEW module ship switched on for existing roles
+ * instead of silently disappearing for everyone but Admin.
+ */
+export function rolePermOn(role, moduleKey) {
+  if (!moduleKey) return true
+  if (role?.system) return true
+  const stored = role?.perms?.[moduleKey]
+  if (stored === true || stored === false) return stored
+  return !!ROLE_MODULE_BY_KEY[moduleKey]?.defaultOn
 }

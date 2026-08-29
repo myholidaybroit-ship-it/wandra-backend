@@ -1,14 +1,20 @@
 {
   "name": "wandra-backend",
   "version": "1.0.0",
-  "description": "Wandra Travel Software — multi-tenant SaaS + admin backend (Node, Express, MongoDB Atlas)",
+  "description": "Wandra Travel Software \u2014 multi-tenant SaaS + admin backend (Node, Express, MongoDB Atlas)",
   "type": "module",
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed/seed.js",
-    "seed:fresh": "node src/seed/seed.js --fresh"
+    "seed:fresh": "node src/seed/seed.js --fresh",
+    "migrate:2026-08": "node src/migrations/2026-08-durations-and-cities.mjs",
+    "test": "node src/seed/integrationTest.mjs && node src/seed/e2eFull.mjs && node src/seed/followupsTest.mjs && node src/seed/changesetTest.mjs",
+    "test:integration": "node src/seed/integrationTest.mjs",
+    "test:e2e": "node src/seed/e2eFull.mjs",
+    "test:followups": "node src/seed/followupsTest.mjs",
+    "test:changeset": "node src/seed/changesetTest.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1081.0",
