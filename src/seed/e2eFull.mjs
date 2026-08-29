@@ -65,7 +65,7 @@ try {
   ok(created.status === 201 && created.json.code === 'AGY-0001', `agency created (${created.json.code})`)
   ok(created.json.password === 'acme-pass-1', 'custom owner password honoured')
   const agId = created.json.id
-  ok((await req('GET', `/api/admin/agencies/${agId}`, { token: aTok })).json.password === 'acme-pass-1', 'admin can view owner password')
+  ok((await req('GET', `/api/admin/agencies/${agId}`, { token: aTok })).json.password === undefined, 'stored owner password is never exposed')
   ok((await req('PATCH', `/api/admin/agencies/${agId}`, { token: aTok, body: { city: 'Mumbai' } })).json.city === 'Mumbai', 'agency profile update (admin)')
   ok((await req('PATCH', `/api/admin/agencies/${agId}/features`, { token: aTok, body: { key: 'landing.builder', value: true } })).json.features['landing.builder'] === true, 'per-agency feature override')
   ok((await req('PATCH', `/api/admin/agencies/${agId}/limits`, { token: aTok, body: { key: 'clients', value: 500 } })).json.limits.clients === 500, 'per-agency limit override')
@@ -115,7 +115,7 @@ try {
 
   section('CRM · team & roles (provisioned from the admin panel)')
   // seats and roles are paid, admin-provisioned resources — the CRM only reads them
-  const staff = await req('POST', `/api/admin/agencies/${agId}/users`, { token: aTok, body: { name: 'Aamir', email: 'aamir@acme.io', role: 'Sales', password: 'p1' } })
+  const staff = await req('POST', `/api/admin/agencies/${agId}/users`, { token: aTok, body: { name: 'Aamir', email: 'aamir@acme.io', role: 'Sales', password: 'aamir-pass-1' } })
   ok(staff.status === 201, 'admin creates a staff seat')
   ok((await req('GET', '/api/users', { token: cTok })).json.total === 2, 'CRM users list (owner + staff)')
   ok((await req('POST', '/api/users', { token: cTok, body: { name: 'Nope', email: 'n@x.io' } })).status === 404, 'CRM cannot create seats itself')

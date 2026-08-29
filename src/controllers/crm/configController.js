@@ -26,4 +26,4 @@ export const config = asyncHandler(async (req, res) => {
 })
 
 /** Tenant-scoped CRUD for reusable itinerary day-templates. */
-export const itineraryTemplates = crudFactory(ItineraryTemplate, { searchable: ['name', 'activity', 'destination'] })
+export const itineraryTemplates = crudFactory(ItineraryTemplate, { searchable: ['name', 'activity', 'destination', 'city'], filters: ['destination', 'city'] })

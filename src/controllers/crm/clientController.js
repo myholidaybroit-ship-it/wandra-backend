@@ -9,6 +9,17 @@ import { uploadIfDataUrl } from '../../services/storage.js'
 import { onClient, onRecordDeleted } from '../../services/followups.js'
 
 const AUTO = '__auto__'
+const requireClientFieldFeatures = (agency, data = {}) => {
+  const checks = [
+    [data.tripStatus !== undefined, 'crm.pipeline'],
+    [data.source !== undefined, 'crm.source_tracking'],
+    [data.tags !== undefined, 'crm.tags'],
+    [data.note !== undefined || data.query?.comments !== undefined, 'crm.notes'],
+  ]
+  for (const [present, feature] of checks) {
+    if (present && agency.features?.[feature] !== true) throw ApiError.paymentRequired(`This feature (${feature}) is not enabled on your plan.`)
+  }
+}
 
 /** GET /api/clients  (?q=&tripStatus=&source=) */
 export const list = asyncHandler(async (req, res) => {
@@ -36,19 +47,27 @@ export const getOne = asyncHandler(async (req, res) => {
  */
 export const create = asyncHandler(async (req, res) => {
   const data = { ...req.body }
+  requireClientFieldFeatures(req.agency, data)
   const code = await clientCode(req.agencyId)
 
   const query = data.query || {}
   if (!query.assignee || query.assignee === AUTO) {
-    const [cfg, activeUsers] = await Promise.all([
-      AssignmentConfig.findOne({ agency: req.agencyId }),
-      User.find({ agency: req.agencyId, status: 'Active' }).select('name'),
-    ])
-    const activeNames = activeUsers.map((u) => u.name)
-    const { assignee, via } = runAssignment(cfg, activeNames, data)
-    query.assignee = assignee
-    query.assignedVia = via
-    if (cfg) await cfg.save() // persist rotation pointers
+    const assignmentEnabled = req.agency.features?.['team.lead_assignment'] === true
+      && req.agency.features?.['team.round_robin'] === true
+    if (assignmentEnabled) {
+      const [cfg, activeUsers] = await Promise.all([
+        AssignmentConfig.findOne({ agency: req.agencyId }),
+        User.find({ agency: req.agencyId, status: 'Active' }).select('name'),
+      ])
+      const activeNames = activeUsers.map((u) => u.name)
+      const { assignee, via } = runAssignment(cfg, activeNames, data)
+      query.assignee = assignee
+      query.assignedVia = via
+      if (cfg) await cfg.save() // persist rotation pointers
+    } else {
+      query.assignee = ''
+      query.assignedVia = ''
+    }
   }
 
   const client = await Client.create({
@@ -66,6 +85,7 @@ export const create = asyncHandler(async (req, res) => {
 /** PATCH /api/clients/:id */
 export const update = asyncHandler(async (req, res) => {
   const patch = { ...req.body }
+  requireClientFieldFeatures(req.agency, patch)
   delete patch.agency; delete patch.code; delete patch.id
   const client = await Client.findOneAndUpdate(
     { _id: req.params.id, agency: req.agencyId }, patch, { new: true, runValidators: true },

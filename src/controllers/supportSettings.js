@@ -8,4 +8,8 @@ export async function getOrCreateSupportSettings() {
   return settings
 }
 
-export const editableFields = ['companyName', 'email', 'phone', 'whatsapp', 'hours', 'description']
+export const editableFields = [
+  'companyName', 'email', 'phone', 'whatsapp', 'hours', 'description',
+  'paymentAccountName', 'paymentBankName', 'paymentBranch', 'paymentAccountType',
+  'paymentAccountNumber', 'paymentIfsc', 'paymentQr',
+]

@@ -3,6 +3,7 @@ import Landing from '../../models/Landing.js'
 import { landingDefault } from '../../config/crmDefaults.js'
 import { uploadIfDataUrl } from '../../services/storage.js'
 import { cleanLogo } from '../../utils/brand.js'
+import { ApiError } from '../../utils/ApiError.js'
 
 async function getDoc(agency) {
   let doc = await Landing.findOne({ agency: agency._id })
@@ -22,6 +23,14 @@ export const update = asyncHandler(async (req, res) => {
   const doc = await getDoc(req.agency)
   const patch = { ...req.body }
   delete patch.agency; delete patch.id
+  const requirements = [
+    ['published', 'landing.publish'], ['accent', 'landing.custom_accent'], ['order', 'landing.sections'],
+  ]
+  if (patch.header?.logo !== undefined) requirements.push(['header.logo', 'landing.custom_logo'])
+  for (const [field, feature] of requirements) {
+    const present = field === 'header.logo' ? patch.header?.logo !== undefined : patch[field] !== undefined
+    if (present && req.agency.features?.[feature] !== true) throw ApiError.paymentRequired(`This feature (${feature}) is not enabled on your plan.`)
+  }
   // safety net: push any raw data-URL images (logo / hero / about) to S3
   const folder = `agencies/${req.agencyId}/landing`
   if (patch.header?.logo) patch.header = { ...patch.header, logo: await uploadIfDataUrl(patch.header.logo, { folder }) }

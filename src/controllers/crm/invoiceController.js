@@ -5,6 +5,12 @@ import Invoice from '../../models/Invoice.js'
 import { onInvoice, onRecordDeleted } from '../../services/followups.js'
 
 const itemsTotal = (items = []) => items.reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
+const validateInvoiceFeatures = (agency, body = {}, { creating = false } = {}) => {
+  if (!creating && body.gst === undefined && body.type === undefined && body.items === undefined) return
+  const gst = body.gst === true || body.type === 'GST' || (body.items || []).some((item) => Number(item.tax || 0) > 0)
+  const feature = gst ? 'invoices.gst' : 'invoices.non_gst'
+  if (agency.features?.[feature] !== true) throw ApiError.paymentRequired(`This feature (${feature}) is not enabled on your plan.`)
+}
 
 /** Create an invoice (used by the route and internally by bookings). */
 export async function createInvoiceDoc(agencyId, data) {
@@ -35,6 +41,7 @@ export const getOne = asyncHandler(async (req, res) => {
 
 /** POST /api/invoices */
 export const create = asyncHandler(async (req, res) => {
+  validateInvoiceFeatures(req.agency, req.body, { creating: true })
   const inv = await createInvoiceDoc(req.agencyId, req.body)
   // milestone: an unpaid invoice with a due date schedules its own chase
   await onInvoice(req.agency, inv)
@@ -44,6 +51,7 @@ export const create = asyncHandler(async (req, res) => {
 /** PATCH /api/invoices/:id */
 export const update = asyncHandler(async (req, res) => {
   const patch = { ...req.body }
+  validateInvoiceFeatures(req.agency, patch)
   delete patch.agency; delete patch.code; delete patch.id
   const inv = await Invoice.findOneAndUpdate({ _id: req.params.id, agency: req.agencyId }, patch, { new: true })
   if (!inv) throw ApiError.notFound('Invoice not found')

@@ -225,7 +225,7 @@ export function resolveRules(agency) {
   return map
 }
 
-const featureOn = (agency, key) => agency?.features?.[key] !== false
+const featureOn = (agency, key) => agency?.features?.[key] === true
 
 /**
  * What is ACTUALLY running for this tenant, as opposed to what they've ticked.

@@ -12,6 +12,13 @@ export const getSettings = asyncHandler(async (_req, res) => {
     whatsapp: settings.whatsapp,
     hours: settings.hours,
     description: settings.description,
+    paymentAccountName: settings.paymentAccountName,
+    paymentBankName: settings.paymentBankName,
+    paymentBranch: settings.paymentBranch,
+    paymentAccountType: settings.paymentAccountType,
+    paymentAccountNumber: settings.paymentAccountNumber,
+    paymentIfsc: settings.paymentIfsc,
+    paymentQr: settings.paymentQr,
   })
 })
 

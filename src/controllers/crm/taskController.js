@@ -20,10 +20,10 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
  * the permission half, but a Free-plan agency still only sees its own.
  */
 const canSeeTeam = (req) =>
-  req.agency?.features?.['tasks.team_board'] !== false && hasPerm(req.role, 'tasksTeam')
+  req.agency?.features?.['tasks.team_board'] === true && hasPerm(req.role, 'tasksTeam')
 
 const canAssign = (req) =>
-  req.agency?.features?.['tasks.assign'] !== false && hasPerm(req.role, 'tasksTeam')
+  req.agency?.features?.['tasks.assign'] === true && hasPerm(req.role, 'tasksTeam')
 
 /**
  * Restrict a query to the caller's own follow-ups unless they can see the
@@ -129,7 +129,7 @@ async function sanitize(req, body, { creating = false } = {}) {
     if (!l || !l.kind) out.link = null
     else {
       if (!TASK_LINK_KINDS.includes(l.kind)) throw ApiError.badRequest('Unknown link type')
-      if (req.agency.features?.['tasks.linked'] === false) throw ApiError.paymentRequired('Linked follow-ups are not enabled on your plan.')
+      if (req.agency.features?.['tasks.linked'] !== true) throw ApiError.paymentRequired('Linked follow-ups are not enabled on your plan.')
       out.link = { kind: l.kind, id: l.id || null, code: l.code || '', label: l.label || '' }
     }
   }

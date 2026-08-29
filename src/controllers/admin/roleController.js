@@ -3,6 +3,7 @@ import { ApiError } from '../../utils/ApiError.js'
 import Agency from '../../models/Agency.js'
 import Role from '../../models/Role.js'
 import User from '../../models/User.js'
+import { ROLE_MODULE_BY_KEY } from '../../config/features.js'
 
 /**
  * Per-agency CRM feature roles, managed by the Wandra team. Agencies only see
@@ -38,6 +39,9 @@ export const create = asyncHandler(async (req, res) => {
   if (!name) throw ApiError.badRequest('Role name is required')
   const exists = await Role.findOne({ agency: req.params.id, name })
   if (exists) throw ApiError.conflict('A role with this name already exists')
+  for (const key of Object.keys(req.body.perms || {})) {
+    if (!ROLE_MODULE_BY_KEY[key]) throw ApiError.badRequest(`Unknown permission key: ${key}`)
+  }
   const role = await Role.create({
     agency: req.params.id,
     name,
@@ -51,9 +55,15 @@ export const update = asyncHandler(async (req, res) => {
   const role = await Role.findOne({ _id: req.params.roleId, agency: req.params.id })
   if (!role) throw ApiError.notFound('Role not found')
   if (role.system) throw ApiError.badRequest('The Admin role always has full access')
-  if (req.body.key != null) role.perms.set(String(req.body.key), !!req.body.value)
+  if (req.body.key != null) {
+    if (!ROLE_MODULE_BY_KEY[req.body.key]) throw ApiError.badRequest(`Unknown permission key: ${req.body.key}`)
+    role.perms.set(String(req.body.key), !!req.body.value)
+  }
   if (req.body.perms && typeof req.body.perms === 'object') {
-    Object.entries(req.body.perms).forEach(([k, v]) => role.perms.set(k, !!v))
+    for (const [k, v] of Object.entries(req.body.perms)) {
+      if (!ROLE_MODULE_BY_KEY[k]) throw ApiError.badRequest(`Unknown permission key: ${k}`)
+      role.perms.set(k, !!v)
+    }
   }
   await role.save()
   const [item] = await withMembers(req.params.id, [role])

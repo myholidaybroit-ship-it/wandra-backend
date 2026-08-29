@@ -21,7 +21,7 @@ const agencySchema = new Schema({
   name: { type: String, required: true },
   legalName: String,
   owner: String,                                          // owner's display name
-  email: { type: String, required: true, lowercase: true, trim: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   phone: String,
   city: String,
 
@@ -90,9 +90,6 @@ const agencySchema = new Schema({
     team: { type: Number, default: 1 },
     storage: { type: Number, default: 0 },
   },
-
-  // admin-managed owner login password (kept in sync with the owner User hash)
-  password: { type: String, select: false },
 
   // ── Billing / renewals ──
   billing: {

@@ -287,6 +287,14 @@ export const ALL_FEATURES = FEATURE_GROUPS.flatMap((g) =>
   g.features.map((f) => ({ ...f, group: g.key, groupLabel: g.label })),
 )
 export const FEATURE_COUNT = ALL_FEATURES.length
+export const FEATURE_KEYS = new Set(ALL_FEATURES.map((f) => f.key))
+export const LIMIT_KEYS = new Set(LIMIT_DEFS.map((l) => l.key))
+
+export const isFeatureKey = (key) => FEATURE_KEYS.has(String(key || ''))
+export const isLimitKey = (key) => LIMIT_KEYS.has(String(key || ''))
+export const normalizeFeatureMap = (source = {}) => Object.fromEntries(
+  ALL_FEATURES.map((feature) => [feature.key, source?.[feature.key] === true]),
+)
 
 /* Default feature-access map for a given plan id ('Free' | 'Pro') */
 export function defaultFeaturesForPlan(planId) {

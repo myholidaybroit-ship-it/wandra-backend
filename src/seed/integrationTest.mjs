@@ -70,7 +70,7 @@ try {
   ok((await req('GET', '/api/clients', { token: cTok })).json.total === 0, 'CRM starts with 0 clients (no seed)')
   ok((await req('GET', '/api/packages', { token: cTok })).json.total === 0, 'CRM starts with 0 packages')
   ok((await req('GET', '/api/destinations', { token: cTok })).json.total === 0, 'CRM starts with 0 destinations')
-  ok((await req('GET', '/api/itinerary-templates', { token: cTok })).json.total === 0, 'itinerary templates start empty')
+  ok((await req('GET', '/api/itinerary-templates', { token: cTok })).status === 402, 'Pro-only itinerary templates are gated on Free')
 
   // file upload endpoint (S3 when configured; data-URL fallback otherwise)
   const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
@@ -92,7 +92,7 @@ try {
   const lead = await req('POST', '/api/clients', { token: cTok, body: { name: 'First Client', phone: '9990001111', interest: 'Goa', source: 'Referral' } })
   ok(lead.status === 201 && /^CLI-\d{6}-\d{3}$/.test(lead.json.code), `lead created (${lead.json.code})`)
 
-  const pkg = await req('POST', '/api/packages', { token: cTok, body: { clientId: lead.json.id, clientName: 'First Client', destination: 'Goa', days: 3, nights: 2, hotelsAlloc: [{ price: 9000, net: 7000 }], cabs: [{ km: 150, rate: 20 }], pricing: { mode: 'Total', packageCost: 2000, gstPercent: 5 } } })
+  const pkg = await req('POST', '/api/packages', { token: cTok, body: { clientId: lead.json.id, clientName: 'First Client', destination: 'Goa', days: 3, nights: 2, hotelsAlloc: [{ price: 9000, net: 7000 }], cabs: [{ km: 150, rate: 20 }], pricing: { mode: 'Total', packageCost: 2000, gstPercent: 0 } } })
   ok(pkg.status === 201 && pkg.json.computed.grandTotal > 0, `package built (₹${pkg.json.computed.grandTotal})`)
 
   const booking = await req('POST', '/api/bookings/from-package', { token: cTok, body: { packageId: pkg.json.id } })

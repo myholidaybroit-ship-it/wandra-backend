@@ -9,6 +9,7 @@ const { Schema } = mongoose
 const itineraryTemplateSchema = new Schema({
   name: { type: String, required: true },
   destination: String,
+  city: String,
   mealPlan: String,
   activity: String,          // legacy free-text summary, kept for old templates
   description: String,

@@ -6,6 +6,7 @@ import { ALL_FEATURES } from '../../config/features.js'
 import { uploadIfDataUrl } from '../../services/storage.js'
 import { cleanLogo } from '../../utils/brand.js'
 import { trialState } from '../../services/trial.js'
+import { ApiError } from '../../utils/ApiError.js'
 
 /** GET /api/agency — the tenant's own brand profile + entitlements. */
 export const getProfile = asyncHandler(async (req, res) => {
@@ -20,6 +21,18 @@ export const updateProfile = asyncHandler(async (req, res) => {
   const patch = { ...req.body }
   // tenants cannot change their own plan/entitlements/status from the CRM
   for (const k of ['plan', 'features', 'limits', 'status', 'password', 'code', 'billing', 'renewal', 'usage']) delete patch[k]
+  const fieldFeatures = {
+    logo: 'branding.logo', paymentQr: 'branding.bank_details', bank: 'branding.bank_details',
+    gstin: 'branding.gst_config', currency: 'branding.currency', invoiceSettings: 'invoices.settings',
+  }
+  for (const [field, feature] of Object.entries(fieldFeatures)) {
+    if (patch[field] !== undefined && req.agency.features?.[feature] !== true) {
+      throw ApiError.paymentRequired(`This feature (${feature}) is not enabled on your plan.`)
+    }
+  }
+  if (patch.invoiceSettings?.type === 'GST' && req.agency.features?.['invoices.gst'] !== true) {
+    throw ApiError.paymentRequired('GST invoices are not enabled on your plan.')
+  }
   // lead sources: keep a clean, de-duped, non-empty list of trimmed labels
   if (patch.leadSources !== undefined) {
     const seen = new Set()
@@ -47,7 +60,10 @@ export const updateProfile = asyncHandler(async (req, res) => {
 /** POST /api/agency/renewal/respond  { answer: 'accepted'|'declined' } — agency's reply to a renewal prompt. */
 export const respondRenewal = asyncHandler(async (req, res) => {
   const { answer } = req.body
-  if (!['accepted', 'declined'].includes(answer)) return res.status(400).json({ error: 'Invalid answer' })
+  if (!['accepted', 'declined'].includes(answer)) throw ApiError.badRequest('Invalid answer')
+  if (req.agency.plan !== 'Pro' || req.agency.renewal?.status !== 'requested') {
+    throw ApiError.badRequest('There is no active renewal request to answer')
+  }
   req.agency.renewal = { ...(req.agency.renewal?.toObject?.() || {}), status: answer, respondedOn: new Date().toISOString().slice(0, 10) }
   await req.agency.save()
   res.json(req.agency)

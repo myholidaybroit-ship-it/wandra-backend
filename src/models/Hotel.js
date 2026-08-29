@@ -13,6 +13,7 @@ const hotelSeasonSchema = new Schema({
   extraBedAdult: Number,
   extraBedChild: Number,
   childNoBed: Number,
+  infantCharge: Number,
 }, { _id: true })
 jsonTransform(hotelSeasonSchema)
 

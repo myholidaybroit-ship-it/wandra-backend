@@ -8,6 +8,7 @@ const planSchema = new Schema({
   key: { type: String, required: true, unique: true },   // 'Free' | 'Pro'
   name: String,
   price: { type: Number, default: 0 },                   // monthly rate shown to agencies
+  seatPrice: { type: Number, default: 0 },               // monthly price per team login
   period: String,
   billingCycle: { type: String, default: 'monthly' },    // 'monthly' | 'yearly' — Pro bills yearly
   annualDiscountPercent: { type: Number, default: 0 },    // discount applied to the 12-month total

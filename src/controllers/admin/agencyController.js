@@ -9,6 +9,7 @@ import Package from '../../models/Package.js'
 import { planFeatureMap, planLimitMap } from '../../services/plans.js'
 import { provisionAgency } from '../../services/provisionAgency.js'
 import { newTrial, trialState, extendTrial } from '../../services/trial.js'
+import { isFeatureKey, isLimitKey } from '../../config/features.js'
 
 // CRM collections wiped when an agency is deleted
 import Role from '../../models/Role.js'
@@ -56,11 +57,9 @@ export const list = asyncHandler(async (req, res) => {
 
 /** GET /api/admin/agencies/:id */
 export const getOne = asyncHandler(async (req, res) => {
-  const agency = await Agency.findById(req.params.id).select('+password')
+  const agency = await Agency.findById(req.params.id)
   if (!agency) throw ApiError.notFound('Agency not found')
-  const j = await withLiveUsage(agency)
-  j.password = agency.password // admin may view/reset the owner login
-  res.json(j)
+  res.json(await withLiveUsage(agency))
 })
 
 /** POST /api/admin/agencies */
@@ -69,6 +68,10 @@ export const create = asyncHandler(async (req, res) => {
   const plan = data.plan || 'Free'
   const code = data.code || (await agencyCode())
   const password = data.password || `travel@${code.slice(-4)}`
+  if (String(password).length < 8) throw ApiError.badRequest('Owner password must be at least 8 characters')
+  const email = String(data.email || '').trim().toLowerCase()
+  if (!email) throw ApiError.badRequest('Owner email is required')
+  if (await User.exists({ email })) throw ApiError.conflict('That login email is already used by another account')
 
   const agency = await Agency.create({
     ...data,
@@ -79,7 +82,6 @@ export const create = asyncHandler(async (req, res) => {
     limits: await planLimitMap(plan),
     // Free plans start a countdown trial; Pro has none.
     trial: plan === 'Free' ? newTrial(data.trialDays) : null,
-    password,
     usage: { clients: 0, packages: 0, team: 1, storage: 0 },
   })
 
@@ -154,9 +156,15 @@ export const setFeatures = asyncHandler(async (req, res) => {
   if (!agency) throw ApiError.notFound('Agency not found')
   agency.features = { ...(agency.features || {}) }
   if (req.body.patch && typeof req.body.patch === 'object') {
-    for (const [k, v] of Object.entries(req.body.patch)) agency.features[k] = !!v
+    for (const [k, v] of Object.entries(req.body.patch)) {
+      if (!isFeatureKey(k)) throw ApiError.badRequest(`Unknown feature key: ${k}`)
+      agency.features[k] = !!v
+    }
   } else if (req.body.key != null) {
+    if (!isFeatureKey(req.body.key)) throw ApiError.badRequest(`Unknown feature key: ${req.body.key}`)
     agency.features[req.body.key] = !!req.body.value
+  } else {
+    throw ApiError.badRequest('Provide a feature key/value or patch object')
   }
   agency.markModified('features')
   await agency.save()
@@ -178,7 +186,10 @@ export const resetFeatures = asyncHandler(async (req, res) => {
 export const setLimit = asyncHandler(async (req, res) => {
   const agency = await Agency.findById(req.params.id)
   if (!agency) throw ApiError.notFound('Agency not found')
-  agency.limits = { ...(agency.limits || {}), [req.body.key]: Number(req.body.value) }
+  if (!isLimitKey(req.body.key)) throw ApiError.badRequest(`Unknown limit key: ${req.body.key}`)
+  const value = Number(req.body.value)
+  if (!Number.isInteger(value) || value < -1) throw ApiError.badRequest('Limit must be -1 or a non-negative integer')
+  agency.limits = { ...(agency.limits || {}), [req.body.key]: value }
   agency.markModified('limits')
   await agency.save()
   res.json(await withLiveUsage(agency))
@@ -187,16 +198,15 @@ export const setLimit = asyncHandler(async (req, res) => {
 /** POST /api/admin/agencies/:id/password  { password } */
 export const resetPassword = asyncHandler(async (req, res) => {
   const { password } = req.body
-  if (!password || password.length < 4) throw ApiError.badRequest('Password too short')
+  if (!password || password.length < 8) throw ApiError.badRequest('Password must be at least 8 characters')
   const agency = await Agency.findById(req.params.id)
   if (!agency) throw ApiError.notFound('Agency not found')
-  agency.password = password
-  await agency.save()
   // keep the owner login in sync
   const owner = await User.findOne({ agency: agency._id, designation: 'Owner' })
-    || await User.findOne({ agency: agency._id, email: agency.email })
+    .select('+sessionVersion') || await User.findOne({ agency: agency._id, email: agency.email }).select('+sessionVersion')
   if (owner) {
     owner.passwordHash = await bcrypt.hash(password, 10)
+    owner.sessionVersion = (owner.sessionVersion || 0) + 1
     await owner.save()
   }
   res.json({ ok: true })

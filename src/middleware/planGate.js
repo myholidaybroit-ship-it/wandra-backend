@@ -9,7 +9,9 @@ import { ApiError } from '../utils/ApiError.js'
 export function requireFeature(featureKey) {
   return asyncHandler(async (req, res, next) => {
     const enabled = req.agency?.features?.[featureKey]
-    if (enabled === false) {
+    // Entitlements are security controls, so an absent/stale key must never
+    // grant access. The admin can explicitly enable it or reset/apply the plan.
+    if (enabled !== true) {
       throw ApiError.paymentRequired(`This feature (${featureKey}) is not enabled on your plan.`)
     }
     next()
@@ -24,7 +26,10 @@ export function requireFeature(featureKey) {
 export function enforceLimit(limitKey, countFn) {
   return asyncHandler(async (req, res, next) => {
     const limit = req.agency?.limits?.[limitKey]
-    if (limit == null || limit === -1) return next()
+    if (limit === -1) return next()
+    if (limit == null || !Number.isFinite(Number(limit))) {
+      throw ApiError.paymentRequired(`A valid plan limit for ${limitKey} has not been configured.`)
+    }
     const current = await countFn(req)
     if (current >= limit) {
       throw ApiError.paymentRequired(

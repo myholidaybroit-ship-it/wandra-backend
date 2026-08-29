@@ -11,6 +11,25 @@ import { uploadDeep } from '../../services/storage.js'
 import { onQuoteSent, onQuoteClosed, onRecordDeleted } from '../../services/followups.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
+const requireBuilderFeature = (agency, key) => {
+  if (agency.features?.[key] !== true) throw ApiError.paymentRequired(`This feature (${key}) is not enabled on your plan.`)
+}
+const validateBuilderPayload = (agency, body = {}) => {
+  const b = body.builderV2 || {}
+  const options = b.options || []
+  if (Number(body.optionCount || options.length || 0) > 1) requireBuilderFeature(agency, 'builder.multi_option')
+  if ((body.sectors || b.sectors || []).length > 1) requireBuilderFeature(agency, 'builder.multi_destination')
+  if (body.hotelsAlloc?.length || b.stays?.length) requireBuilderFeature(agency, 'builder.hotels')
+  if (body.cabs?.length || b.transports?.length) requireBuilderFeature(agency, 'builder.transports')
+  if (body.categories?.length || b.activities?.length) requireBuilderFeature(agency, 'builder.activities')
+  if (body.flightIncluded || body.flights?.length || Object.values(body.flight || {}).some(Boolean)) requireBuilderFeature(agency, 'builder.flights')
+  if (body.inclusions?.length || body.exclusions?.length || body.inclusionGroups?.length) requireBuilderFeature(agency, 'builder.inclusions')
+  if (body.itinerary?.length || b.days?.length) requireBuilderFeature(agency, 'builder.day_wise')
+  const pricing = { ...(body.pricing || {}), ...(b.pricing || {}) }
+  if (pricing.markupType || Number(pricing.markup || pricing.markupValue || 0)) requireBuilderFeature(agency, 'builder.markup')
+  if (Number(pricing.gstPercent || pricing.taxPercent || 0)) requireBuilderFeature(agency, 'builder.tax_config')
+  if (pricing.rounding && pricing.rounding !== 'none' && pricing.rounding !== 'None') requireBuilderFeature(agency, 'builder.rounding')
+}
 const normalizeRefs = (body = {}) => {
   if (body.clientId && !body.client) body.client = body.clientId
   delete body.clientId
@@ -65,6 +84,7 @@ async function createPackage(agencyId, data, createdBy) {
 
 /** POST /api/packages */
 export const create = asyncHandler(async (req, res) => {
+  validateBuilderPayload(req.agency, req.body)
   // safety net: push any nested data-URL images (e.g. flight screenshot) to S3
   const body = normalizeRefs(await uploadDeep(req.body, { folder: `agencies/${req.agencyId}/packages` }))
   const pkg = await createPackage(req.agencyId, body, req.agency.name)
@@ -73,6 +93,7 @@ export const create = asyncHandler(async (req, res) => {
 
 /** PATCH /api/packages/:id — keeps the linked quotation amount in sync. */
 export const update = asyncHandler(async (req, res) => {
+  validateBuilderPayload(req.agency, req.body)
   const patch = normalizeRefs(await uploadDeep({ ...req.body }, { folder: `agencies/${req.agencyId}/packages` }))
   delete patch.agency; delete patch.code; delete patch.id
   const pkg = await Package.findOneAndUpdate(
@@ -126,6 +147,7 @@ export const fromTemplate = asyncHandler(async (req, res) => {
   const client = clientId ? await Client.findOne({ _id: clientId, agency: req.agencyId }) : null
   const preset = await InclusionPreset.findOne({ agency: req.agencyId })
   const ie = preset?.byDest?.[tpl.destination] || { inclusions: [], exclusions: [] }
+  validateBuilderPayload(req.agency, tpl.toObject())
 
   const adults = client?.query?.adults || 2
   const children = client?.query?.children || 0
@@ -157,5 +179,6 @@ export const fromTemplate = asyncHandler(async (req, res) => {
 
 /** POST /api/packages/price — compute pricing for an arbitrary payload (builder preview). */
 export const price = asyncHandler(async (req, res) => {
+  validateBuilderPayload(req.agency, req.body)
   res.json(computePricing(req.body || {}))
 })

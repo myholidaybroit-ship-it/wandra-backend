@@ -216,9 +216,9 @@ try {
 
   section('GATE 2 — the role permission (⇒ 403)')
   const accountant = (await req('POST', `/api/admin/agencies/${ag.id}/users`, {
-    token: aTok, body: { name: 'Farah A', email: 'farah@follow.io', role: 'Accounts', password: 'pw-acct' },
+    token: aTok, body: { name: 'Farah A', email: 'farah@follow.io', role: 'Accounts', password: 'pw-acct-1' },
   })).json
-  const fTok = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct' } })).json.token
+  const fTok = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct-1' } })).json.token
   ok(fTok, 'accountant logs in')
   ok((await req('GET', '/api/clients', { token: fTok })).status === 403, 'Accounts role blocked from clients')
   ok((await req('GET', '/api/packages', { token: fTok })).status === 403, 'Accounts role blocked from the quote builder')
@@ -252,12 +252,12 @@ try {
   await req('PATCH', `/api/admin/agencies/${ag.id}/roles/${(await req('GET', '/api/roles', { token: cTok })).json.items.find((r) => r.name === 'Accounts').id}`, {
     token: aTok, body: { key: 'tasksTeam', value: true },
   })
-  const fTok2 = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct' } })).json.token
+  const fTok2 = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct-1' } })).json.token
   ok((await req('GET', '/api/tasks', { token: fTok2 })).json.scope === 'team', 'granting tasksTeam in the admin panel widens the CRM scope')
 
   section('Both gates apply — plan first, then role')
   await req('PATCH', `/api/admin/agencies/${ag.id}/features`, { token: aTok, body: { key: 'tasks.team_board', value: false } })
-  const fTok3 = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct' } })).json.token
+  const fTok3 = (await req('POST', '/api/auth/login', { body: { email: 'farah@follow.io', password: 'pw-acct-1' } })).json.token
   ok((await req('GET', '/api/tasks', { token: fTok3 })).json.scope === 'mine', 'the plan can revoke a team board the role still grants')
   await req('PATCH', `/api/admin/agencies/${ag.id}/features`, { token: aTok, body: { key: 'tasks.team_board', value: true } })
 

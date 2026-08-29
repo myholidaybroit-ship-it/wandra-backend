@@ -11,7 +11,7 @@ const cabSchema = new Schema({
   name: { type: String, required: true },
   type: String,                                         // Sedan / SUV / Tempo Traveller …
   acType: { type: String, default: 'AC' },
-  capacity: Number,
+  capacity: { type: Number, default: 0, min: 0 },       // max people the vehicle seats
   destination: String,
   city: String,
   ratePerKm: Number,

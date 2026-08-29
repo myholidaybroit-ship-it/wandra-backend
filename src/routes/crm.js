@@ -43,12 +43,12 @@ router.post('/support/inquiries', support.createInquiry)
 
 // agency profile + entitlements
 router.get('/agency', agency.getProfile)
-router.patch('/agency', requirePerm('settings'), agency.updateProfile)
+router.patch('/agency', requireFeature('branding.agency_profile'), requirePerm('settings'), agency.updateProfile)
 router.get('/agency/features', agency.features)
 router.post('/agency/renewal/respond', agency.respondRenewal)
 
 // dashboard + platform config
-router.get('/dashboard', requirePerm('dashboard'), dashboard.stats)
+router.get('/dashboard', requireFeature('dashboard.view'), requirePerm('dashboard'), dashboard.stats)
 router.get('/config', config.config)
 
 // file uploads → S3 (returns a public URL)
@@ -67,8 +67,8 @@ const gate = (base, feature, perm) => {
 
 gate('/clients', 'crm.view', 'clients')
 gate('/packages', 'builder.access', 'builder')
-gate('/templates', null, 'builder')
-gate('/itinerary-templates', null, 'builder')
+gate('/templates', 'builder.templates', 'builder')
+gate('/itinerary-templates', 'builder.templates', 'builder')
 gate('/bookings', 'bookings.view', 'bookings')
 gate('/invoices', 'invoices.view', 'invoices')
 gate('/quotations', 'quotations.view', 'builder')
@@ -87,15 +87,15 @@ gate('/tasks', 'tasks.view', 'tasks')
 
 // team & roles — both are read-only here: every user is a paid seat (₹999/user/month),
 // so the Wandra team adds/edits/removes users and roles from the admin panel on request
-router.get('/users', users.list)
-router.get('/roles', roles.list)
+router.get('/users', requireFeature('team.users'), requirePerm('settings'), users.list)
+router.get('/roles', requireFeature('team.roles'), requirePerm('settings'), roles.list)
 
 // lead assignment
 router.get('/assignment', assignment.get)
-router.patch('/assignment', assignment.update)
-router.post('/assignment/rules', assignment.addRule)
-router.patch('/assignment/rules/:ruleId', assignment.updateRule)
-router.delete('/assignment/rules/:ruleId', assignment.removeRule)
+router.patch('/assignment', requireFeature('team.round_robin'), assignment.update)
+router.post('/assignment/rules', requireFeature('team.round_robin'), assignment.addRule)
+router.patch('/assignment/rules/:ruleId', requireFeature('team.round_robin'), assignment.updateRule)
+router.delete('/assignment/rules/:ruleId', requireFeature('team.round_robin'), assignment.removeRule)
 
 // ── usage-limit gates (admin-controlled numeric caps per agency) ──
 // A create past the cap returns 402. -1 / unset = unlimited. Only clients &
@@ -131,12 +131,12 @@ router.delete('/inclusions', inclusions.remove)
 
 // clients / leads
 router.get('/clients', clients.list)
-router.post('/clients', limitClients, clients.create)
+router.post('/clients', requireFeature('crm.create'), limitClients, clients.create)
 router.get('/clients/:id', clients.getOne)
-router.patch('/clients/:id', clients.update)
-router.delete('/clients/:id', clients.remove)
-router.post('/clients/:id/docs', clients.addDoc)
-router.delete('/clients/:id/docs/:docId', clients.removeDoc)
+router.patch('/clients/:id', requireFeature('crm.edit'), clients.update)
+router.delete('/clients/:id', requireFeature('crm.delete'), clients.remove)
+router.post('/clients/:id/docs', requireFeature('crm.documents'), clients.addDoc)
+router.delete('/clients/:id/docs/:docId', requireFeature('crm.documents'), clients.removeDoc)
 
 // packages / quotes
 router.get('/packages', packages.list)
@@ -151,39 +151,39 @@ router.post('/packages/:id/logs', packages.addLog)
 
 // bookings
 router.get('/bookings', bookings.list)
-router.post('/bookings/from-package', bookings.fromPackage)
+router.post('/bookings/from-package', requireFeature('bookings.create'), requireFeature('invoices.create'), bookings.fromPackage)
 router.get('/bookings/:id', bookings.getOne)
-router.post('/bookings/:id/cancel', bookings.cancel)
-router.delete('/bookings/:id', bookings.remove)
-router.post('/bookings/:id/payments', bookings.addPayment)
-router.patch('/bookings/:id/schedule', bookings.setSchedule)
-router.post('/bookings/:id/schedule/generate', bookings.generateSchedule)
+router.post('/bookings/:id/cancel', requireFeature('bookings.cancel'), bookings.cancel)
+router.delete('/bookings/:id', requireFeature('bookings.cancel'), bookings.remove)
+router.post('/bookings/:id/payments', requireFeature('bookings.payments'), bookings.addPayment)
+router.patch('/bookings/:id/schedule', requireFeature('bookings.payment_schedule'), bookings.setSchedule)
+router.post('/bookings/:id/schedule/generate', requireFeature('bookings.payment_schedule'), bookings.generateSchedule)
 router.patch('/bookings/:id/status', bookings.setStatus)
 
 // invoices
 router.get('/invoices', invoices.list)
-router.post('/invoices', invoices.create)
+router.post('/invoices', requireFeature('invoices.create'), invoices.create)
 router.get('/invoices/:id', invoices.getOne)
 router.patch('/invoices/:id', invoices.update)
 router.delete('/invoices/:id', invoices.remove)
-router.post('/invoices/:id/payments', invoices.addPayment)
+router.post('/invoices/:id/payments', requireFeature('invoices.payment_history'), invoices.addPayment)
 
 // quotations
 router.get('/quotations', quotations.list)
-router.patch('/quotations/:id/status', quotations.setStatus)
+router.patch('/quotations/:id/status', requireFeature('quotations.send'), quotations.setStatus)
 router.delete('/quotations/:id', quotations.remove)
 
 // vouchers
 router.get('/vouchers', vouchers.list)
-router.post('/vouchers', vouchers.create)
+router.post('/vouchers', requireFeature('vouchers.generate'), vouchers.create)
 router.get('/vouchers/:id', vouchers.getOne)
 router.delete('/vouchers/:id', vouchers.remove)
 
 // gallery / stories
 router.get('/stories', stories.list)
-router.post('/stories', stories.create)
-router.patch('/stories/:id/approve', stories.approve)
-router.delete('/stories/:id', stories.remove)
+router.post('/stories', requireFeature('reviews.collect'), stories.create)
+router.patch('/stories/:id/approve', requireFeature('reviews.moderate'), stories.approve)
+router.delete('/stories/:id', requireFeature('reviews.moderate'), stories.remove)
 
 // ── follow-ups (the work queue) ──
 // /rules is declared before /:id so 'rules' is never read as a task id.

@@ -19,20 +19,26 @@ export function plainRole(role) {
   return { system: !!role.system, name: role.name, perms }
 }
 
-/** Is `moduleKey` allowed for this role? Missing role ⇒ treated as unprivileged. */
+/** Is `moduleKey` allowed for this role? A MISSING role fails closed — a user
+ *  whose role string matches no Role document must not inherit the module
+ *  defaults (that quietly handed `viewPricing` to misconfigured accounts). */
 export function hasPerm(role, moduleKey) {
-  return rolePermOn(plainRole(role) || { system: false, perms: {} }, moduleKey)
+  const r = plainRole(role)
+  if (!r) return false
+  return rolePermOn(r, moduleKey)
 }
 
 /** The full allowed/denied map for a role — sent to the CRM so the UI matches the API. */
 export function permMap(role) {
-  const r = plainRole(role) || { system: false, perms: {} }
-  return Object.fromEntries(ROLE_MODULES.map((m) => [m.key, rolePermOn(r, m.key)]))
+  const r = plainRole(role)
+  return Object.fromEntries(ROLE_MODULES.map((m) => [m.key, r ? rolePermOn(r, m.key) : false]))
 }
 
-/** Load a tenant role by name (used when a request has no cached role). */
+/** Load a tenant role by name — case-insensitive, so a user stored with
+ *  role "operations" still resolves the "Operations" role document. */
+const escRx = (v) => String(v || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export function loadRole(agencyId, name) {
-  return Role.findOne({ agency: agencyId, name })
+  return Role.findOne({ agency: agencyId, name: new RegExp(`^${escRx(name)}$`, 'i') })
 }
 
 export default { plainRole, hasPerm, permMap, loadRole }

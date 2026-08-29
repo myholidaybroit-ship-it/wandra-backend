@@ -51,10 +51,9 @@ export const fromPackage = asyncHandler(async (req, res) => {
   const code = await bookingCode(req.agencyId)
   // a confirmed trip always starts with a payment plan — advance now, balance
   // before departure — which the agent can re-shape from the booking page
-  const schedule = allocate(
-    buildSchedule(pr.grandTotal, { travelDate: pkg.startDate, bookingDate: today() }),
-    pkg.paid || 0,
-  )
+  const schedule = req.agency.features?.['bookings.payment_schedule'] === true
+    ? allocate(buildSchedule(pr.grandTotal, { travelDate: pkg.startDate, bookingDate: today() }), pkg.paid || 0)
+    : []
   const booking = await Booking.create({
     agency: req.agencyId, code, package: pkg._id, invoice: inv._id,
     clientName: pkg.clientName, travelDate: pkg.startDate, status: 'Active',

@@ -207,6 +207,9 @@ try {
     token: aTok,
     body: { name: 'Other Travels', owner: 'Other', email: 'owner@other.io', phone: '+91 90000 00003', city: 'Delhi', password: 'pw-other' },
   })).json
+  // Pro for the second tenant too — otherwise the plan gate answers 402 before
+  // the tenant-scoped lookup can prove the booking is invisible (the point here)
+  await req('POST', `/api/admin/agencies/${ag2.id}/activate-pro`, { token: aTok, body: { method: 'UPI', originalPrice: 999, amount: 999, reference: 'R2' } })
   const oTok = (await req('POST', '/api/auth/login', { body: { email: 'owner@other.io', password: 'pw-other' } })).json.token
   ok((await req('GET', '/api/cities', { token: oTok })).json.items.length === 0, 'a second tenant sees none of the first tenant cities')
   ok((await req('PATCH', `/api/bookings/${booking.id}/schedule`, { token: oTok, body: { schedule: [] } })).status === 404, 'nor can it rewrite their payment plan')

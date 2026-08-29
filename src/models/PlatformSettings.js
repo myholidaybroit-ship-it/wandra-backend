@@ -13,6 +13,13 @@ const platformSettingsSchema = new Schema({
   whatsapp: { type: String, default: process.env.SUPPORT_WHATSAPP || '', trim: true },
   hours: { type: String, default: process.env.SUPPORT_HOURS || 'Mon-Sat, 10am-7pm IST', trim: true },
   description: { type: String, default: 'We are one message away.', trim: true },
+  paymentAccountName: { type: String, default: process.env.BILLING_ACCOUNT_NAME || '', trim: true },
+  paymentBankName: { type: String, default: process.env.BILLING_BANK_NAME || '', trim: true },
+  paymentBranch: { type: String, default: process.env.BILLING_BRANCH || '', trim: true },
+  paymentAccountType: { type: String, default: process.env.BILLING_ACCOUNT_TYPE || '', trim: true },
+  paymentAccountNumber: { type: String, default: process.env.BILLING_ACCOUNT_NUMBER || '', trim: true },
+  paymentIfsc: { type: String, default: process.env.BILLING_IFSC || '', trim: true },
+  paymentQr: { type: String, default: process.env.BILLING_QR_URL || '', trim: true },
   updatedBy: { type: Schema.Types.ObjectId, ref: 'AdminUser' },
 }, { timestamps: true })
 

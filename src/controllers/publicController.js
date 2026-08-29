@@ -10,6 +10,7 @@ import Story from '../models/Story.js'
 import Client from '../models/Client.js'
 import User from '../models/User.js'
 import Destination from '../models/Destination.js'
+import City from '../models/City.js'
 import Hotel from '../models/Hotel.js'
 import Cab from '../models/Cab.js'
 import Activity from '../models/Activity.js'
@@ -20,6 +21,7 @@ import { computePricing } from '../services/pricing.js'
 import { runAssignment } from '../services/assignment.js'
 import { uploadIfDataUrl } from '../services/storage.js'
 import { cleanLogo } from '../utils/brand.js'
+import { trialState } from '../services/trial.js'
 
 /** Public brand snapshot for client-facing documents. */
 const DEFAULT_INVOICE_SETTINGS = {
@@ -38,6 +40,10 @@ const brand = (a) => a && ({
 })
 
 const slugify = (v) => String(v || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+const requirePublicAccess = (agency, feature) => {
+  if (!agency || agency.status !== 'active' || trialState(agency).expired) throw ApiError.notFound('Resource not found')
+  if (agency.features?.[feature] !== true) throw ApiError.notFound('Resource not found')
+}
 const escRx = (v) => String(v || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 async function findAgencyByPublicSlug(slug) {
   const landing = await Landing.findOne({ slug })
@@ -54,18 +60,20 @@ async function findAgencyByPublicSlug(slug) {
 export const itinerary = asyncHandler(async (req, res) => {
   const pkg = await Package.findOne({ code: req.params.code }).sort('-createdAt')
   if (!pkg) throw ApiError.notFound('Itinerary not found')
-  const [agency, destinations, hotels, cabs, activities, serviceLocations] = await Promise.all([
+  const [agency, destinations, cities, hotels, cabs, activities, serviceLocations] = await Promise.all([
     Agency.findById(pkg.agency),
     Destination.find({ agency: pkg.agency }).select('name location image gallery'),
+    City.find({ agency: pkg.agency }).select('name destination image gallery'),
     Hotel.find({ agency: pkg.agency }).select('name destination city rating description image gallery roomTypes buyingPrice extraBedAdult extraBedChild childNoBed infantCharge rates'),
-    Cab.find({ agency: pkg.agency }).select('name type acType capacity city image gallery contact ratePerDay ratePerKm'),
+    Cab.find({ agency: pkg.agency }).select('name type acType capacity destination city image gallery contact ratePerDay ratePerKm'),
     Activity.find({ agency: pkg.agency }).select('name destination city category description image gallery sell cost sellChild costChild durationHours durationMins rates'),
     ServiceLocation.find({ agency: pkg.agency }).select('name destination city serviceType cabType description image gallery sell cost durationHours durationMins rates'),
   ])
+  requirePublicAccess(agency, 'pdf.export')
   res.json({
     package: { ...pkg.toJSON(), computed: computePricing(pkg.toObject()) },
     agency: brand(agency),
-    masters: { destinations, hotels, cabs, activities, serviceLocations },
+    masters: { destinations, cities, hotels, cabs, activities, serviceLocations },
   })
 })
 
@@ -74,6 +82,7 @@ export const invoice = asyncHandler(async (req, res) => {
   const inv = await Invoice.findOne({ code: req.params.code }).sort('-createdAt')
   if (!inv) throw ApiError.notFound('Invoice not found')
   const agency = await Agency.findById(inv.agency)
+  requirePublicAccess(agency, 'invoices.pdf')
   res.json({ invoice: inv.toJSON(), agency: brand(agency) })
 })
 
@@ -82,6 +91,7 @@ export const voucher = asyncHandler(async (req, res) => {
   const v = await Voucher.findById(req.params.id)
   if (!v) throw ApiError.notFound('Voucher not found')
   const agency = await Agency.findById(v.agency)
+  requirePublicAccess(agency, 'vouchers.pdf')
   res.json({ voucher: v.toJSON(), agency: brand(agency) })
 })
 
@@ -90,6 +100,7 @@ export const site = asyncHandler(async (req, res) => {
   const landing = await Landing.findOne({ slug: req.params.slug })
   if (!landing || !landing.published) throw ApiError.notFound('Site not found')
   const agency = await Agency.findById(landing.agency)
+  requirePublicAccess(agency, 'landing.publish')
   const site = landing.toJSON()
   if (site.header) site.header.logo = cleanLogo(site.header.logo)   // header mirrors the agency logo, never the Wandra placeholder
   res.json({ landing: site, agency: brand(agency) })
@@ -98,8 +109,16 @@ export const site = asyncHandler(async (req, res) => {
 /** POST /api/public/site/:slug/lead — submit an enquiry from a landing page. */
 export const submitLead = asyncHandler(async (req, res) => {
   const landing = await Landing.findOne({ slug: req.params.slug })
-  if (!landing) throw ApiError.notFound('Site not found')
+  if (!landing || !landing.published) throw ApiError.notFound('Site not found')
   const agencyId = landing.agency
+  const agency = await Agency.findById(agencyId)
+  requirePublicAccess(agency, 'landing.lead_form')
+  if (agency.features?.['crm.create'] !== true) throw ApiError.paymentRequired('Lead capture is not enabled for this agency.')
+  const clientLimit = agency.limits?.clients
+  if (clientLimit !== -1) {
+    if (!Number.isInteger(Number(clientLimit)) || Number(clientLimit) < 0) throw ApiError.paymentRequired('Lead limit is not configured.')
+    if (await Client.countDocuments({ agency: agencyId }) >= Number(clientLimit)) throw ApiError.paymentRequired('This agency has reached its lead limit.')
+  }
   const body = req.body || {}
 
   const draft = {
@@ -116,8 +135,9 @@ export const submitLead = asyncHandler(async (req, res) => {
     AssignmentConfig.findOne({ agency: agencyId }),
     User.find({ agency: agencyId, status: 'Active' }).select('name'),
   ])
-  const { assignee, via } = runAssignment(cfg, activeUsers.map((u) => u.name), draft)
-  if (cfg) await cfg.save()
+  const assignmentEnabled = agency.features?.['team.lead_assignment'] === true && agency.features?.['team.round_robin'] === true
+  const { assignee, via } = assignmentEnabled ? runAssignment(cfg, activeUsers.map((u) => u.name), draft) : { assignee: '', via: '' }
+  if (assignmentEnabled && cfg) await cfg.save()
 
   const code = await clientCode(agencyId)
   await Client.create({
@@ -131,6 +151,7 @@ export const submitLead = asyncHandler(async (req, res) => {
 export const publicStories = asyncHandler(async (req, res) => {
   const agency = await findAgencyByPublicSlug(req.params.slug)
   if (!agency) throw ApiError.notFound('Agency not found')
+  requirePublicAccess(agency, 'reviews.public_gallery')
   const stories = await Story.find({ agency: agency._id, status: 'Published' }).sort('-createdAt')
   res.json({ agency: brand(agency), stories })
 })
@@ -139,6 +160,8 @@ export const publicStories = asyncHandler(async (req, res) => {
 export const submitStory = asyncHandler(async (req, res) => {
   const agency = await findAgencyByPublicSlug(req.params.slug)
   if (!agency) throw ApiError.notFound('Agency not found')
+  requirePublicAccess(agency, 'reviews.collect')
+  if (req.body.image && agency.features?.['reviews.photos'] !== true) throw ApiError.paymentRequired('Review photos are not enabled for this agency.')
   const image = await uploadIfDataUrl(req.body.image, { folder: `agencies/${agency._id}/stories` })
   await Story.create({
     agency: agency._id, status: 'Pending',

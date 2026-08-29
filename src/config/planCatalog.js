@@ -11,6 +11,7 @@ export const PLAN_CATALOG = [
     key: 'Free',
     name: 'Free',
     price: 0,
+    seatPrice: 0,
     period: 'forever',
     tagline: 'Everything you need to start selling trips.',
     color: 'var(--color-ink)',
@@ -31,6 +32,7 @@ export const PLAN_CATALOG = [
     key: 'Pro',
     name: 'Pro',
     price: 999,
+    seatPrice: 999,
     period: 'mo',
     billingCycle: 'yearly',        // ₹999/month, billed once a year
     annualDiscountPercent: 0,      // admin-set discount on the 12-month total
@@ -66,6 +68,7 @@ export function planCardShape(plan) {
     id: (plan.key || plan.id || '').toLowerCase(),
     name: plan.name,
     price,
+    seatPrice: Number(plan.seatPrice) || 0,
     period: plan.period,
     billingCycle,
     annualDiscountPercent,
