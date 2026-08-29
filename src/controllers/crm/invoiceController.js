@@ -2,9 +2,11 @@ import { asyncHandler } from '../../utils/asyncHandler.js'
 import { ApiError } from '../../utils/ApiError.js'
 import { invoiceCode } from '../../utils/codes.js'
 import Invoice from '../../models/Invoice.js'
-import { onInvoice, onRecordDeleted } from '../../services/followups.js'
+import Booking from '../../models/Booking.js'
+import { onInvoice, onBooking, onRecordDeleted } from '../../services/followups.js'
+import { allocate } from '../../services/paymentSchedule.js'
 
-const itemsTotal = (items = []) => items.reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
+export const itemsTotal = (items = []) => items.reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
 const validateInvoiceFeatures = (agency, body = {}, { creating = false } = {}) => {
   if (!creating && body.gst === undefined && body.type === undefined && body.items === undefined) return
   const gst = body.gst === true || body.type === 'GST' || (body.items || []).some((item) => Number(item.tax || 0) > 0)
@@ -42,7 +44,18 @@ export const getOne = asyncHandler(async (req, res) => {
 /** POST /api/invoices */
 export const create = asyncHandler(async (req, res) => {
   validateInvoiceFeatures(req.agency, req.body, { creating: true })
-  const inv = await createInvoiceDoc(req.agencyId, req.body)
+  // the form sends *Id aliases — map them onto the real refs before saving
+  const body = { ...req.body }
+  if (body.bookingId && !body.booking) body.booking = body.bookingId
+  if (body.packageId && !body.package) body.package = body.packageId
+  if (body.clientId && !body.client) body.client = body.clientId
+  delete body.bookingId; delete body.packageId; delete body.clientId
+  const inv = await createInvoiceDoc(req.agencyId, body)
+  // an invoice created for a booking BECOMES that booking's invoice — payments
+  // recorded on the booking land here instead of spawning a second one
+  if (inv.booking) {
+    await Booking.updateOne({ _id: inv.booking, agency: req.agencyId, invoice: null }, { $set: { invoice: inv._id } })
+  }
   // milestone: an unpaid invoice with a due date schedules its own chase
   await onInvoice(req.agency, inv)
   res.status(201).json(inv)
@@ -76,6 +89,22 @@ export const addPayment = asyncHandler(async (req, res) => {
   const paid = inv.payments.reduce((s, p) => s + Number(p.amount || 0), 0)
   inv.status = paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Partial' : inv.status
   await inv.save()
+  // one pipeline: money recorded on the invoice is money collected on the
+  // booking too — its ledger, schedule and follow-ups move together
+  if (inv.booking) {
+    const bk = await Booking.findOne({ _id: inv.booking, agency: req.agencyId })
+    if (bk) {
+      bk.payments.push({
+        date: req.body.date || new Date().toISOString().slice(0, 10),
+        method: req.body.method || '', reference: req.body.reference || '',
+        amount: Number(req.body.amount || 0),
+      })
+      bk.paid = (bk.paid || 0) + Number(req.body.amount || 0)
+      bk.schedule = allocate(bk.schedule, bk.paid)
+      await bk.save()
+      await onBooking(req.agency, bk, null)
+    }
+  }
   // milestone: paid in full ⇒ the due/overdue chases retire themselves
   await onInvoice(req.agency, inv)
   res.json(inv)

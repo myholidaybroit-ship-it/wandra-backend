@@ -6,9 +6,9 @@ import Package from '../../models/Package.js'
 import Quotation from '../../models/Quotation.js'
 import Client from '../../models/Client.js'
 import Invoice from '../../models/Invoice.js'
-import { createInvoiceDoc } from './invoiceController.js'
+import { createInvoiceDoc, itemsTotal } from './invoiceController.js'
 import { computePricing } from '../../services/pricing.js'
-import { onBooking, onQuoteClosed, onRecordDeleted } from '../../services/followups.js'
+import { onBooking, onQuoteClosed, onRecordDeleted, onInvoice } from '../../services/followups.js'
 import { buildSchedule, allocate } from '../../services/paymentSchedule.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -118,7 +118,34 @@ export const remove = asyncHandler(async (req, res) => {
   res.json({ ok: true, id: req.params.id })
 })
 
-/** POST /api/bookings/:id/payments  { date, method, reference, amount } */
+/** One consolidated invoice for a booking that doesn't have one yet —
+ *  older bookings join the same pipeline the moment money moves on them. */
+async function ensureBookingInvoice(req, booking, pkg) {
+  if (booking.invoice) {
+    const existing = await Invoice.findOne({ _id: booking.invoice, agency: req.agencyId })
+    if (existing) return existing
+  }
+  const destShort = (pkg?.destination || '').split(' - ')[0]
+  const inv = await createInvoiceDoc(req.agencyId, {
+    client: pkg?.client, clientName: booking.clientName, type: 'Booking',
+    package: booking.package, booking: booking._id,
+    issueDate: today(), dueDate: booking.travelDate || '', status: 'Unpaid', gst: false,
+    items: [{
+      description: pkg
+        ? `Travel Package ${pkg.code} — ${destShort} (${pkg.nights}N/${pkg.days}D)`
+        : `Travel booking ${booking.code}`,
+      qty: 1, rate: Number(booking.value) || 0, tax: 0,
+    }],
+  })
+  booking.invoice = inv._id
+  await booking.save()
+  return inv
+}
+
+/** POST /api/bookings/:id/payments  { date, method, reference, amount }
+ *  One pipeline: the payment lands on the booking AND its invoice — the
+ *  invoice's paid/balance always mirrors the collection, and it flips to
+ *  Paid on its own the moment the balance clears. */
 export const addPayment = asyncHandler(async (req, res) => {
   const booking = await Booking.findOne({ _id: req.params.id, agency: req.agencyId })
   if (!booking) throw ApiError.notFound('Booking not found')
@@ -127,8 +154,20 @@ export const addPayment = asyncHandler(async (req, res) => {
   // instalments settle in order against the money actually collected
   booking.schedule = allocate(booking.schedule, booking.paid)
   await booking.save()
-  // milestone: a payment may have cleared the balance — retire the chase
   const pkg = booking.package ? await Package.findOne({ _id: booking.package, agency: req.agencyId }) : null
+  const inv = await ensureBookingInvoice(req, booking, pkg)
+  if (inv && inv.status !== 'Cancelled') {
+    inv.payments.push({
+      date: req.body.date || today(), method: req.body.method || '',
+      reference: req.body.reference || '', amount: Number(req.body.amount || 0),
+    })
+    const total = itemsTotal(inv.items)
+    const paid = inv.payments.reduce((s, p) => s + Number(p.amount || 0), 0)
+    inv.status = paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Partial' : inv.status
+    await inv.save()
+    await onInvoice(req.agency, inv)
+  }
+  // milestone: a payment may have cleared the balance — retire the chase
   await onBooking(req.agency, booking, pkg)
   res.json(booking)
 })
