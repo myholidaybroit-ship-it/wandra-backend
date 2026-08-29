@@ -13,13 +13,16 @@ export const get = asyncHandler(async (req, res) => {
   res.json({ byDest: doc.byDest || {} })
 })
 
-/** POST /api/inclusions  { dest, type, text } — add one preset. */
+/** POST /api/inclusions  { dest, type, text } — add one preset.
+ *  `policies` carries the destination's country rules & documents-to-carry
+ *  (visa notes, Dubai rules, …) — printed on every PDF for that destination. */
 export const add = asyncHandler(async (req, res) => {
   const { dest, type, text } = req.body
-  if (!dest || !['inclusions', 'exclusions'].includes(type) || !text) return res.status(400).json({ error: 'dest, type and text are required' })
+  if (!dest || !['inclusions', 'exclusions', 'policies'].includes(type) || !text) return res.status(400).json({ error: 'dest, type and text are required' })
   const doc = await getDoc(req.agencyId)
   const byDest = { ...(doc.byDest || {}) }
-  const cur = byDest[dest] || { inclusions: [], exclusions: [] }
+  const cur = byDest[dest] || { inclusions: [], exclusions: [], policies: [] }
+  cur[type] = cur[type] || []
   if (!cur[type].includes(text)) cur[type] = [...cur[type], text]
   byDest[dest] = cur
   doc.byDest = byDest

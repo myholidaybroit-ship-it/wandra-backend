@@ -42,6 +42,8 @@ const packageSchema = new Schema({
   inclusions: { type: [String], default: [] },
   exclusions: { type: [String], default: [] },
   inclusionGroups: { type: [Schema.Types.Mixed], default: [] },
+  // per-destination country rules & documents-to-carry, frozen onto the quote
+  policyGroups: { type: [Schema.Types.Mixed], default: [] },
   categories: { type: [Schema.Types.Mixed], default: [] },
   pricing: { type: Schema.Types.Mixed, default: {} },
   customerRemarks: String,
