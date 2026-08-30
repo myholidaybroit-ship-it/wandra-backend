@@ -6,12 +6,31 @@ import Package from '../../models/Package.js'
 import Quotation from '../../models/Quotation.js'
 import Client from '../../models/Client.js'
 import Invoice from '../../models/Invoice.js'
-import { createInvoiceDoc, itemsTotal } from './invoiceController.js'
+import { createInvoiceDoc, invoiceTotal } from './invoiceController.js'
 import { computePricing } from '../../services/pricing.js'
 import { onBooking, onQuoteClosed, onRecordDeleted, onInvoice } from '../../services/followups.js'
 import { buildSchedule, allocate } from '../../services/paymentSchedule.js'
 
 const today = () => new Date().toISOString().slice(0, 10)
+
+/**
+ * Government-format tax fields for a package's auto-invoice: the quote's GST and
+ * TCS ride onto the invoice as their own labelled lines (exact amounts, so the
+ * invoice total always equals the booked value), and the item rate is the
+ * pre-tax base.
+ */
+function taxFieldsFor(pkg, grandTotal) {
+  const p = pkg?.pricing || {}
+  const gstOn = p.taxEnabled === true && Number(p.taxPercent) > 0
+  const tcsOn = p.tcsEnabled === true && Number(p.tcsPercent) > 0
+  const gstAmount = gstOn ? Number(p.tax ?? p.gstAmount) || 0 : 0
+  const tcsAmount = tcsOn ? Number(p.tcsAmount) || 0 : 0
+  return {
+    rate: Math.max(0, (Number(grandTotal) || 0) - gstAmount - tcsAmount),
+    gst: gstOn, gstPercent: gstOn ? Number(p.taxPercent) || 0 : 0, gstAmount: gstOn ? gstAmount : null,
+    tcs: tcsOn, tcsPercent: tcsOn ? Number(p.tcsPercent) || 0 : 2, tcsAmount: tcsOn ? tcsAmount : null,
+  }
+}
 
 /** GET /api/bookings */
 export const list = asyncHandler(async (req, res) => {
@@ -42,10 +61,13 @@ export const fromPackage = asyncHandler(async (req, res) => {
 
   const pr = computePricing(pkg.toObject())
   const destShort = (pkg.destination || '').split(' - ')[0]
+  const tf = taxFieldsFor(pkg, pr.grandTotal)
   const inv = await createInvoiceDoc(req.agencyId, {
     client: pkg.client, clientName: pkg.clientName, type: 'Booking', package: pkg._id,
-    issueDate: today(), dueDate: pkg.startDate || '', status: 'Unpaid', gst: false,
-    items: [{ description: `Travel Package ${pkg.code} — ${destShort} (${pkg.nights}N/${pkg.days}D)`, qty: 1, rate: pr.grandTotal, tax: 0 }],
+    issueDate: today(), dueDate: pkg.startDate || '', status: 'Unpaid',
+    gst: tf.gst, gstPercent: tf.gstPercent, gstAmount: tf.gstAmount,
+    tcs: tf.tcs, tcsPercent: tf.tcsPercent, tcsAmount: tf.tcsAmount,
+    items: [{ description: `Travel Package ${pkg.code} — ${destShort} (${pkg.nights}N/${pkg.days}D)`, qty: 1, rate: tf.rate, tax: 0 }],
   })
 
   const code = await bookingCode(req.agencyId)
@@ -126,15 +148,18 @@ async function ensureBookingInvoice(req, booking, pkg) {
     if (existing) return existing
   }
   const destShort = (pkg?.destination || '').split(' - ')[0]
+  const tf = taxFieldsFor(pkg, Number(booking.value) || 0)
   const inv = await createInvoiceDoc(req.agencyId, {
     client: pkg?.client, clientName: booking.clientName, type: 'Booking',
     package: booking.package, booking: booking._id,
-    issueDate: today(), dueDate: booking.travelDate || '', status: 'Unpaid', gst: false,
+    issueDate: today(), dueDate: booking.travelDate || '', status: 'Unpaid',
+    gst: tf.gst, gstPercent: tf.gstPercent, gstAmount: tf.gstAmount,
+    tcs: tf.tcs, tcsPercent: tf.tcsPercent, tcsAmount: tf.tcsAmount,
     items: [{
       description: pkg
         ? `Travel Package ${pkg.code} — ${destShort} (${pkg.nights}N/${pkg.days}D)`
         : `Travel booking ${booking.code}`,
-      qty: 1, rate: Number(booking.value) || 0, tax: 0,
+      qty: 1, rate: tf.rate, tax: 0,
     }],
   })
   booking.invoice = inv._id
@@ -161,7 +186,7 @@ export const addPayment = asyncHandler(async (req, res) => {
       date: req.body.date || today(), method: req.body.method || '',
       reference: req.body.reference || '', amount: Number(req.body.amount || 0),
     })
-    const total = itemsTotal(inv.items)
+    const total = invoiceTotal(inv)
     const paid = inv.payments.reduce((s, p) => s + Number(p.amount || 0), 0)
     inv.status = paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Partial' : inv.status
     await inv.save()

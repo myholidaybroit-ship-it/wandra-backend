@@ -17,6 +17,8 @@ export const packageCode = async (agency) => `PKG-${ym()}-${pad(await nextSeq('p
 export const bookingCode = async (agency) => `BKG-${ym()}-${pad(await nextSeq('booking', agency), 4)}`
 /** INV-YYYYMM-#### (agency invoices) */
 export const invoiceCode = async (agency) => `INV-${ym()}-${pad(await nextSeq('invoice', agency), 4)}`
+/** EXP-YYYYMM-#### (supplier payments / money out) */
+export const expenseCode = async (agency) => `EXP-${ym()}-${pad(await nextSeq('expense', agency), 4)}`
 /** VCH-#### */
 export const voucherCode = async (agency) => `VCH-${pad(await nextSeq('voucher', agency), 4)}`
 /** AGY-#### (global) */

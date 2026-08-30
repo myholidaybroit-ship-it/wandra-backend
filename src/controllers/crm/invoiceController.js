@@ -5,8 +5,10 @@ import Invoice from '../../models/Invoice.js'
 import Booking from '../../models/Booking.js'
 import { onInvoice, onBooking, onRecordDeleted } from '../../services/followups.js'
 import { allocate } from '../../services/paymentSchedule.js'
+import { invoiceTotal } from '../../services/invoiceMath.js'
 
 export const itemsTotal = (items = []) => items.reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
+export { invoiceTotal }
 const validateInvoiceFeatures = (agency, body = {}, { creating = false } = {}) => {
   if (!creating && body.gst === undefined && body.type === undefined && body.items === undefined) return
   const gst = body.gst === true || body.type === 'GST' || (body.items || []).some((item) => Number(item.tax || 0) > 0)
@@ -85,7 +87,7 @@ export const addPayment = asyncHandler(async (req, res) => {
   const inv = await Invoice.findOne({ _id: req.params.id, agency: req.agencyId })
   if (!inv) throw ApiError.notFound('Invoice not found')
   inv.payments.push(req.body)
-  const total = itemsTotal(inv.items)
+  const total = invoiceTotal(inv)
   const paid = inv.payments.reduce((s, p) => s + Number(p.amount || 0), 0)
   inv.status = paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Partial' : inv.status
   await inv.save()

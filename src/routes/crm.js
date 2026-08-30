@@ -17,6 +17,7 @@ import { templates } from '../controllers/crm/templateController.js'
 import * as bookings from '../controllers/crm/bookingController.js'
 import * as invoices from '../controllers/crm/invoiceController.js'
 import * as quotations from '../controllers/crm/quotationController.js'
+import * as expenses from '../controllers/crm/expenseController.js'
 import * as vouchers from '../controllers/crm/voucherController.js'
 import * as stories from '../controllers/crm/storyController.js'
 import * as landing from '../controllers/crm/landingController.js'
@@ -167,6 +168,14 @@ router.get('/invoices/:id', invoices.getOne)
 router.patch('/invoices/:id', invoices.update)
 router.delete('/invoices/:id', invoices.remove)
 router.post('/invoices/:id/payments', requireFeature('invoices.payment_history'), invoices.addPayment)
+
+// expenses (money out — supplier payments; part of the invoices module,
+// so it rides on the same plan feature + role permission as invoices)
+gate('/expenses', 'invoices.view', 'invoices')
+router.get('/expenses', expenses.list)
+router.post('/expenses', expenses.create)
+router.patch('/expenses/:id', expenses.update)
+router.delete('/expenses/:id', expenses.remove)
 
 // quotations
 router.get('/quotations', quotations.list)

@@ -26,6 +26,7 @@ const clientSchema = new Schema({
   state: String,
   country: { type: String, default: 'India' },
   tripStatus: { type: String, default: 'New Query' },   // New Query → In Progress → Converted → On Trip
+  priority: { type: String, enum: ['High', 'Medium', 'Low'], default: 'Medium' }, // hot-lead flag
   note: String,
   interest: String,
   budget: Number,

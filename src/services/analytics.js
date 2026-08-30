@@ -1,4 +1,5 @@
 import { computePricing } from './pricing.js'
+import { invoiceBreakup } from './invoiceMath.js'
 
 /**
  * Compute the CRM dashboard's KPIs, sparkline series, rich analytics and recent
@@ -17,8 +18,7 @@ function d(v) {
 }
 
 function invoiceTotals(inv) {
-  const total = (inv.items || []).reduce((s, it) => s + (it.qty || 0) * (it.rate || 0) * (1 + (it.tax || 0) / 100), 0)
-  const paid = (inv.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0)
+  const { total, paid } = invoiceBreakup(inv)
   return { total, paid }
 }
 

@@ -29,6 +29,11 @@ const invoiceSchema = new Schema({
   dueDate: String,
   status: { type: String, default: 'Draft' },           // Draft/Unpaid/Partial/Paid/Cancelled
   gst: { type: Boolean, default: false },
+  gstPercent: { type: Number, default: 0 },             // shown as its own "GST (x%)" line
+  gstAmount: { type: Number, default: null },           // exact amount override (from the quote builder)
+  tcs: { type: Boolean, default: false },               // TCS collected at source (govt requirement)
+  tcsPercent: { type: Number, default: 2 },             // shown as its own "TCS (x%)" line
+  tcsAmount: { type: Number, default: null },           // exact amount override (from the quote builder)
   items: { type: [itemSchema], default: [] },
   payments: { type: [paymentSchema], default: [] },
 })
