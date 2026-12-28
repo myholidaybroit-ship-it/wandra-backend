@@ -31,7 +31,7 @@ export const update = asyncHandler(async (req, res) => {
     const present = field === 'header.logo' ? patch.header?.logo !== undefined : patch[field] !== undefined
     if (present && req.agency.features?.[feature] !== true) throw ApiError.paymentRequired(`This feature (${feature}) is not enabled on your plan.`)
   }
-  // safety net: push any raw data-URL images (logo / hero / about) to S3
+  // safety net: push any raw data-URL images (logo / hero / about) to Cloudinary
   const folder = `agencies/${req.agencyId}/landing`
   if (patch.header?.logo) patch.header = { ...patch.header, logo: await uploadIfDataUrl(patch.header.logo, { folder }) }
   if (patch.hero?.image) patch.hero = { ...patch.hero, image: await uploadIfDataUrl(patch.hero.image, { folder }) }

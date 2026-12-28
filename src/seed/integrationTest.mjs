@@ -72,7 +72,7 @@ try {
   ok((await req('GET', '/api/destinations', { token: cTok })).json.total === 0, 'CRM starts with 0 destinations')
   ok((await req('GET', '/api/itinerary-templates', { token: cTok })).status === 402, 'Pro-only itinerary templates are gated on Free')
 
-  // file upload endpoint (S3 when configured; data-URL fallback otherwise)
+  // file upload endpoint (Cloudinary when configured; data-URL fallback otherwise)
   const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   const up = await req('POST', '/api/upload', { token: cTok, body: { data: tinyPng, folder: 'logo' } })
   ok(up.status === 200 && typeof up.json.url === 'string', 'agency upload endpoint returns a url')

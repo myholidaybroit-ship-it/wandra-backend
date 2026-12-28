@@ -35,6 +35,25 @@ Everything the apps display is fetched live from the backend — there is no see
 business data and no static frontend fallback. A brand-new agency shows honest
 zeros that grow as it uses the product.
 
+## Media storage (Cloudinary)
+
+Uploads go to Cloudinary through `services/storage.js`. Set these in `.env`
+locally and under **Environment** on Render:
+
+| Variable | Required | Value |
+|----------|----------|-------|
+| `CLOUDINARY_CLOUD_NAME` | yes | Cloud name from the Cloudinary Console |
+| `CLOUDINARY_API_KEY` | yes | API key |
+| `CLOUDINARY_API_SECRET` | yes | API secret |
+| `CLOUDINARY_FOLDER` | no | Top-level folder, default `wandra` |
+
+- On start the server logs whether Cloudinary was picked up.
+- Free Cloudinary accounts block PDF links until **Settings → Security → Allow
+  delivery of PDF and ZIP files** is on. Client documents need it.
+- Records saved before the switch still point at the old S3 bucket. While that
+  bucket is online, `npm run migrate:cloudinary` lists them and
+  `npm run migrate:cloudinary -- --apply` moves them.
+
 ## Architecture
 
 ```

@@ -85,7 +85,7 @@ async function createPackage(agencyId, data, createdBy) {
 /** POST /api/packages */
 export const create = asyncHandler(async (req, res) => {
   validateBuilderPayload(req.agency, req.body)
-  // safety net: push any nested data-URL images (e.g. flight screenshot) to S3
+  // safety net: push any nested data-URL images (e.g. flight screenshot) to Cloudinary
   const body = normalizeRefs(await uploadDeep(req.body, { folder: `agencies/${req.agencyId}/packages` }))
   const pkg = await createPackage(req.agencyId, body, req.agency.name)
   res.status(201).json({ ...pkg.toJSON(), computed: computePricing(pkg.toObject()) })

@@ -12,8 +12,8 @@ import { uploadIfDataUrl } from '../services/storage.js'
  *   searchable   fields to match against ?q= (case-insensitive)
  *   filters      query params that map straight to equality filters
  *   uploadFields image/file fields (string or array) whose data-URL values are
- *                pushed to S3 on create/update (server-side safety net)
- *   uploadFolder S3 sub-folder for those uploads (default = model name)
+ *                pushed to Cloudinary on create/update (server-side safety net)
+ *   uploadFolder Cloudinary sub-folder for those uploads (default = model name)
  *   beforeCreate(req, doc)  mutate the payload before insert (e.g. add code)
  *   afterCreate(req, doc)   side effects after insert
  *   afterUpdate(req, doc)
@@ -33,7 +33,7 @@ export function crudFactory(Model, options = {}) {
 
   const scope = (req) => ({ agency: req.agencyId })
 
-  // Push any data-URL values in `uploadFields` to S3 (arrays handled per-item).
+  // Push any data-URL values in `uploadFields` to Cloudinary (arrays handled per-item).
   async function resolveUploads(req, payload) {
     if (!uploadFields.length) return
     const folder = `agencies/${req.agencyId}/${uploadFolder}`

@@ -109,7 +109,7 @@ export const addDoc = asyncHandler(async (req, res) => {
   const client = await Client.findOne({ _id: req.params.id, agency: req.agencyId })
   if (!client) throw ApiError.notFound('Client not found')
   const doc = { ...req.body }
-  // safety net: push a raw data-URL document straight to S3
+  // safety net: push a raw data-URL document straight to Cloudinary
   if (doc.url) doc.url = await uploadIfDataUrl(doc.url, { folder: `agencies/${req.agencyId}/client-docs` })
   client.docs.unshift({ uploadedAt: new Date().toISOString().slice(0, 10), ...doc })
   await client.save()

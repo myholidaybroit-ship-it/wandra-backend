@@ -193,7 +193,7 @@ export const submitTrial = asyncHandler(async (req, res) => {
 })
 
 /** GET /api/public/img?u=<url> — CORS-safe image proxy for client-side PDF capture.
-    Remote hosts (S3 uploads, stock photos) don't always send CORS headers, which
+    Remote hosts (Cloudinary uploads, stock photos) don't always send CORS headers, which
     leaves blank boxes in html2canvas output; this streams the image same-origin.
     Guarded against SSRF: http(s) only, no localhost / private-network hosts. */
 export const imageProxy = asyncHandler(async (req, res) => {

@@ -140,7 +140,7 @@ try {
   const afterRename = await req('GET', `/api/clients/${ruleLead.json.id}`, { token: cTok })
   ok(afterRename.json.query.assignee === 'Aamir Khan', 'rename cascaded to lead assignee')
 
-  section('CRM · master data (CRUD + S3 image conversion)')
+  section('CRM · master data (CRUD + Cloudinary image conversion)')
   const dest = await req('POST', '/api/destinations', { token: cTok, body: { name: 'Goa', type: 'Domestic', location: 'India', image: PNG } })
   ok(dest.status === 201, 'destination create')
   ok((await req('PATCH', `/api/destinations/${dest.json.id}`, { token: cTok, body: { features: 'Beaches' } })).json.features === 'Beaches', 'destination update')

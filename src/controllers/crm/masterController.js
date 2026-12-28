@@ -7,7 +7,7 @@ import Activity from '../../models/Activity.js'
 import City from '../../models/City.js'
 
 /** Straight tenant-scoped CRUD for the master-data resources.
- *  `uploadFields` pushes any data-URL image/gallery values to S3 server-side. */
+ *  `uploadFields` pushes any data-URL image/gallery values to Cloudinary server-side. */
 export const destinations = crudFactory(Destination, { searchable: ['name', 'location', 'features'], filters: ['type'], uploadFields: ['image', 'gallery'], uploadFolder: 'destinations' })
 export const hotels = crudFactory(Hotel, { searchable: ['name', 'city', 'roomTypes', 'destination'], filters: ['destination', 'city'], uploadFields: ['image', 'gallery'], uploadFolder: 'hotels' })
 export const cabs = crudFactory(Cab, { searchable: ['name', 'type', 'city', 'destination'], filters: ['status', 'type', 'destination', 'city'], uploadFields: ['image', 'gallery'], uploadFolder: 'cabs' })

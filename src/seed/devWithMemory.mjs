@@ -3,7 +3,7 @@
  * seed it, and keep listening — so the frontends can be exercised end-to-end
  * without a real Atlas URI. NOT for production. Run: node src/seed/devWithMemory.mjs
  */
-import 'dotenv/config'   // load .env (S3 creds, admin creds) — MONGODB_URI is overridden below
+import 'dotenv/config'   // load .env (Cloudinary creds, admin creds) — MONGODB_URI is overridden below
 import { MongoMemoryServer } from 'mongodb-memory-server'
 import { connectDB } from '../config/db.js'
 import { createApp } from '../app.js'

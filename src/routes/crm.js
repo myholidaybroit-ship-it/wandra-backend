@@ -52,7 +52,7 @@ router.post('/agency/renewal/respond', agency.respondRenewal)
 router.get('/dashboard', requireFeature('dashboard.view'), requirePerm('dashboard'), dashboard.stats)
 router.get('/config', config.config)
 
-// file uploads → S3 (returns a public URL)
+// file uploads → Cloudinary (returns a public URL)
 router.post('/upload', uploadAgency)
 
 // ── the gatekeeper: two independent gates on every module ──

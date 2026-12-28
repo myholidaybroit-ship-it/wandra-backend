@@ -4,8 +4,8 @@ import { uploadDataUrl, isConfigured } from '../services/storage.js'
 
 /**
  * POST /api/upload  (agency realm)  { data: <dataURL>, folder?: string }
- * Uploads a client-side-resized image/document to S3 under the tenant's folder
- * and returns { url }. Falls back to the data-URL if S3 isn't configured.
+ * Uploads a client-side-resized image/document to Cloudinary under the tenant's folder
+ * and returns { url }. Falls back to the data-URL if Cloudinary isn't configured.
  */
 export const uploadAgency = asyncHandler(async (req, res) => {
   const { data, folder } = req.body || {}
